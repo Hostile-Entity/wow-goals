@@ -1,7 +1,7 @@
 {
   "name": "WowGoals",
   "short_name": "WowGoals",
-  "description": "Control layer for goals, projects, tasks, routines, and reviews.",
+  "description": "Control layer for goals, projects, tasks, notes, and reviews.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
