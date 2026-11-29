@@ -17,7 +17,7 @@ export function EntityActions({
   entity: BaseEntity;
   app: Pick<
     AppData,
-    "setStatus" | "archiveNote" | "unarchiveNote" | "setNotePinned" | "permanentDelete" | "completeRoutine" | "isRoutineCompletedToday"
+    "setStatus" | "archiveNote" | "unarchiveNote" | "setNotePinned" | "permanentDelete"
   >;
   beforeAction?: () => boolean;
   onStatusChanged?: () => void;
@@ -77,14 +77,6 @@ export function EntityActions({
           >
             {note.status === "archived"
               ? statusActionLabel("note", "archived", unarchivedStatus(note)) : "Archive"}
-          </button>
-        )}
-        {type === "routine" && entity.status === "enabled" && (
-          <button
-            disabled={action.pending}
-            onClick={() => run(() => app.completeRoutine(entity.id))}
-          >
-            {app.isRoutineCompletedToday(entity.id) ? "Undo today's completion" : "Done today"}
           </button>
         )}
         <button

@@ -50,9 +50,6 @@ test("the unmodified production worker caches the whole release and opens every 
   await tab(page, "More").click();
   await expect(page.getByPlaceholder("What changed this week?")).toBeVisible();
   await page.getByRole("button", { name: "Goals", exact: true }).click();
-  await page.getByRole("button", { name: "Routines", exact: true }).click();
-  await expect(page.getByText("Read daily", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Goals", exact: true }).click();
   await page.locator("#item-goal-goal-a").getByRole("button", { name: "Open", exact: true }).click();
   await page.getByRole("button", { name: "Chart history" }).click();
   await expect(page.getByRole("dialog", { name: /chart/i })).toBeVisible();

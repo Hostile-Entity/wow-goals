@@ -11,12 +11,12 @@ export interface SearchResultItem {
   matchedField: "title" | "description";
 }
 
-type Collections = Pick<AppStateData, "notes" | "tasks" | "projects" | "goals" | "routines">;
+type Collections = Pick<AppStateData, "notes" | "tasks" | "projects" | "goals">;
 const collections = [
   ["notes", "note"], ["tasks", "task"], ["projects", "project"],
-  ["goals", "goal"], ["routines", "routine"],
+  ["goals", "goal"],
 ] as const;
-const nothing: Collections = { notes: [], tasks: [], projects: [], goals: [], routines: [] };
+const nothing: Collections = { notes: [], tasks: [], projects: [], goals: [] };
 
 export interface SearchScope {
   /** Shown as "Search <label>". */
@@ -47,7 +47,6 @@ export function searchScope(
   if (tab === "tasks") return only("Tasks", ({ tasks }) => ({ tasks }));
   if (tab === "projects") return only("Projects", ({ projects }) => ({ projects }));
   if (moreTab === "goals") return only("Goals", ({ goals }) => ({ goals }));
-  if (moreTab === "routines") return only("Routines", ({ routines }) => ({ routines }));
   return everythingScope; // Review has nothing of its own to search.
 }
 

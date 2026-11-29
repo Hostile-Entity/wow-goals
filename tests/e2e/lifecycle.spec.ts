@@ -18,7 +18,6 @@ test("each category offers exactly its statuses and All items, and keeps migrate
     { tab: "Tasks", initial: "Open", labels: ["Open", "Completed", "Archived", "All items"] },
     { tab: "Projects", initial: "Planned", labels: ["Planned", "Active", "Completed", "Archived", "All items"] },
     { tab: "More", sub: "Goals", initial: "Active", labels: ["Active", "Completed", "Archived", "All items"] },
-    { tab: "More", sub: "Routines", initial: "On", labels: ["On", "Completed", "Archived", "All items"] },
   ];
   for (const category of categories) {
     await tab(page, category.tab).click();
@@ -27,7 +26,7 @@ test("each category offers exactly its statuses and All items, and keeps migrate
     await page.locator(".filter-btn").click();
     await expect(page.locator(".filter-menu").getByRole("button")).toHaveText(category.labels);
     await page.locator(".filter-menu").getByRole("button", { name: "All items", exact: true }).click();
-    const expectedCount = category.tab === "Tasks" ? 4 : category.tab === "Projects" ? 3 : category.sub === "Goals" ? 1 : 2;
+    const expectedCount = category.tab === "Tasks" ? 4 : category.tab === "Projects" ? 3 : 1;
     await expect(page.locator("[id^='item-']")).toHaveCount(expectedCount);
     if (category.sub !== "Goals") {
       await view(page, "Archived");
@@ -36,7 +35,6 @@ test("each category offers exactly its statuses and All items, and keeps migrate
   }
   expect((await records(page, "tasks")).find(row => row.id === "task-discarded").status).toBe("archived");
   expect((await records(page, "projects")).find(row => row.id === "project-paused").status).toBe("archived");
-  expect((await records(page, "routines")).find(row => row.id === "routine-discarded").status).toBe("archived");
 });
 
 test("pinned notes sort first, conversion archives them, and undo restores the pin", async ({ page }) => {
@@ -75,48 +73,6 @@ test("pinned notes sort first, conversion archives them, and undo restores the p
   expect(saved).toMatchObject({ status: "reference", pinned: true });
   expect(saved.topicIds).toHaveLength(1);
   expect(saved.triagedId).toBeUndefined();
-});
-
-test("routine Completed means today, survives archive/unarchive, and resets at the logical day boundary", async ({ page }) => {
-  await page.clock.install({ time: new Date("2026-11-13T12:00:00Z") });
-  await seedDatabase(page, legacyFixture(), {});
-  await page.goto("./");
-  await tab(page, "More").click();
-  await page.getByRole("button", { name: "Routines", exact: true }).click();
-  const routine = page.locator("#item-routine-routine-a");
-  await routine.getByRole("button", { name: "Edit", exact: true }).click();
-  const editor = page.getByRole("dialog", { name: "Edit routine", exact: true });
-  await editor.getByRole("button", { name: "Done today", exact: true }).click();
-  await expect(editor.getByRole("button", { name: "Undo today's completion", exact: true })).toBeVisible();
-  await editor.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(routine).toHaveCount(0);
-  await view(page, "Completed");
-  await expect(routine).toBeVisible();
-  expect((await records(page, "routines")).find(row => row.id === "routine-a").status).toBe("enabled");
-  const completions = await records(page, "completions");
-  expect(completions.some(row => row.entityId === "routine-a" && row.date === "2026-11-13")).toBe(true);
-  await routine.getByRole("button", { name: "Edit", exact: true }).click();
-  await editor.getByRole("button", { name: "Archive", exact: true }).click();
-  await expect(editor.getByRole("button", { name: "Done today", exact: true })).toHaveCount(0);
-  await editor.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(routine).toHaveCount(0);
-  await view(page, "Archived");
-  await routine.getByRole("button", { name: "Edit", exact: true }).click();
-  await editor.getByRole("button", { name: "Unarchive to On", exact: true }).click();
-  await editor.getByRole("button", { name: "Close", exact: true }).click();
-  await view(page, "Completed");
-  await expect(routine).toBeVisible();
-  expect(await records(page, "completions")).toEqual(completions);
-  // Midnight alone must not reset a day that starts at 05:00.
-  await page.clock.fastForward(16 * 3600000 + 59 * 60000);
-  await expect(routine).toBeVisible();
-  await page.clock.fastForward(60000);
-  await expect(routine).toHaveCount(0);
-  await view(page, "On");
-  await expect(routine).toBeVisible();
-  expect(await records(page, "completions")).toEqual(completions);
-  await view(page, "All items");
-  await expect(page.locator("[id^='item-routine-']")).toHaveCount(2);
 });
 
 test("tasks move between lists, archive, complete with history, and delete", async ({ page }) => {

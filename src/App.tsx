@@ -124,10 +124,6 @@ function App() {
     editor?.type === "project" && editor.id
       ? app.state.projects.find((p) => p.id === editor.id)
       : undefined;
-  const selectedRoutine =
-    editor?.type === "routine" && editor.id
-      ? app.state.routines.find((r) => r.id === editor.id)
-      : undefined;
   const selectedGoal =
     editor?.type === "goal" && editor.id
       ? app.state.goals.find((g) => g.id === editor.id)
@@ -136,8 +132,7 @@ function App() {
     selectedNote ??
     selectedTask ??
     selectedProject ??
-    selectedGoal ??
-    selectedRoutine;
+    selectedGoal;
   useEffect(() => {
     if (editor?.mode === "edit" && app.loaded && !selectedEntity)
       closeEditor();
@@ -210,7 +205,6 @@ function App() {
     app.filteredTasks,
     app.filteredProjects,
     app.filteredGoals,
-    app.filteredRoutines,
   ]);
 
   function renderFilterControl(key: FilterKey) {
@@ -249,16 +243,9 @@ function App() {
       app.revealFilter("projects");
       return;
     }
-    if (result.type === "goal") {
-      app.setTab("more");
-      app.setMoreTab("goals");
-      app.revealFilter("goals");
-      return;
-    }
-
     app.setTab("more");
-    app.setMoreTab("routines");
-    app.revealFilter("routines");
+    app.setMoreTab("goals");
+    app.revealFilter("goals");
   }
 
   async function handleSaveTask(
@@ -348,22 +335,6 @@ function App() {
       return;
     }
     await app.createGoal(input);
-  }
-
-  async function handleSaveRoutine(
-    input: Parameters<typeof app.createRoutine>[0],
-    revision?: string,
-  ): Promise<void> {
-    if (editor?.mode === "edit" && editor.id) {
-      await app.updateEntity(
-        "routine",
-        editor.id,
-        (r) => ({ ...r, ...input }),
-        revision,
-      );
-      return;
-    }
-    await app.createRoutine(input);
   }
 
   async function handleSaveNote(input: NoteDraft, revision?: string) {
@@ -503,13 +474,10 @@ function App() {
                 onOpen={openEntity}
                 moreTab={app.moreTab}
                 setMoreTab={app.setMoreTab}
-                filteredRoutines={app.filteredRoutines}
                 filteredGoals={app.filteredGoals}
                 showStatus={app.showStatus}
-                goals={app.state.goals}
                 projects={app.state.projects}
                 tasks={app.state.tasks}
-                routines={app.state.routines}
                 completions={app.state.completions}
                 reviews={app.state.reviews}
                 reviewReady={app.reviewReady}
@@ -517,19 +485,10 @@ function App() {
                 logicalDay={app.logicalDay}
                 dayStartHour={app.dayStartHour}
                 statusLabel={app.statusLabel}
-                onCreateRoutine={() =>
-                  setEditor({ mode: "create", type: "routine" })
-                }
                 onCreateGoal={() => setEditor({ mode: "create", type: "goal" })}
                 primaryMetric={app.primaryMetric}
                 weeklyReviewDrafts={app.weeklyReviewDrafts}
-                toggleRoutineCompletionForDay={
-                  app.toggleRoutineCompletionForDay
-                }
                 renderFilterControl={renderFilterControl}
-                onManageRoutine={(routine) =>
-                  setEditor({ mode: "edit", type: "routine", id: routine.id })
-                }
                 onManageGoal={(goal) => openEntity("goal", goal.id)}
               />
             )}
@@ -639,8 +598,7 @@ function App() {
             selectedNote ??
             selectedTask ??
             selectedProject ??
-            selectedGoal ??
-            selectedRoutine
+            selectedGoal
           }
           goals={app.linkableGoals}
           projects={app.linkableProjects}
@@ -648,7 +606,6 @@ function App() {
           onSaveTask={handleSaveTask}
           onSaveProject={handleSaveProject}
           onSaveGoal={handleSaveGoal}
-          onSaveRoutine={handleSaveRoutine}
           close={closeEditor}
         />
       )}

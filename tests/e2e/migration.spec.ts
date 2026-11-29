@@ -1,7 +1,7 @@
 import { expect, Page, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { parseBackup } from "../../src/db/backup";
-import { DB_VERSION, migrateV1 } from "../../src/db/schema";
+import { DB_VERSION, LegacyData, migrateV1 } from "../../src/db/schema";
 import { AppStateData } from "../../src/types";
 import { legacyFixture } from "../fixtures/legacy";
 import { records, tab } from "./helpers";
@@ -18,7 +18,7 @@ const canonical = (value: unknown): unknown => {
   return value;
 };
 function previousData() {
-  const data = migrateV1(legacyFixture() as unknown as AppStateData);
+  const data: LegacyData = migrateV1(legacyFixture() as unknown as AppStateData);
   data.notes[0].description = "  Original text 🙂\n\n**Markdown** stays raw\n- [ ] A line\n" + "long description\n".repeat(30);
   data.notes[1].triagedId = "task-a";
   data.notes[1].triagePreviousStatus = "reference";
@@ -27,8 +27,8 @@ function previousData() {
   data.projects.push({ ...data.projects[0], id: "planned-project", status: "planned" });
   data.goals.push({ ...data.goals[0], id: "completed-goal", status: "achieved" });
   data.goals.push({ ...data.goals[0], id: "trashed-goal", status: "discarded" });
-  data.routines.push({ ...data.routines[0], id: "paused-routine", status: "paused" });
-  data.completions.push({
+  data.routines!.push({ ...(data.routines![0] as object), id: "paused-routine", status: "paused" });
+  (data.completions as object[]).push({
     id: "old-routine-completion", entityType: "routine", entityId: "routine-a",
     date: "2026-10-11", completedAt: "2026-10-11T12:00:00.000Z",
   });
@@ -71,9 +71,11 @@ async function snapshot(page: Page, template: AppStateData) {
   return next as unknown as AppStateData;
 }
 // Spelled out, rather than calling the upgrade, so this checks its result.
-const expectedUpgrade = (before: AppStateData) => {
+const expectedUpgrade = (before: LegacyData) => {
   const next = structuredClone(before);
-  for (const key of ["notes", "tasks", "projects", "goals", "routines"] as const)
+  delete next.routines;
+  next.completions = next.completions.filter(row => row.id !== "old-routine-completion");
+  for (const key of ["notes", "tasks", "projects", "goals"] as const)
     for (const row of next[key])
       if (["processed", "paused", "discarded"].includes(row.status)) row.status = "archived";
   for (const note of next.notes)
@@ -89,8 +91,9 @@ for (const keyless of [false, true]) {
     const oldMeta = await records(page, "meta");
     await page.goto("./");
     await expect(page.getByRole("heading", { name: "Inbox", exact: true })).toBeVisible();
-    const after = await snapshot(page, before);
-    expect(canonical(after)).toEqual(canonical(expectedUpgrade(before)));
+    const expected = expectedUpgrade(before);
+    const after = await snapshot(page, expected);
+    expect(canonical(after)).toEqual(canonical(expected));
     const meta = await records(page, "meta");
     for (const row of oldMeta) expect(meta.find(saved => saved.id === row.id)).toEqual(row);
     const safety = meta.find(row => row.id === "pre-v6");
@@ -113,7 +116,7 @@ for (const keyless of [false, true]) {
     const editor = page.getByRole("dialog", { name: "Edit note", exact: true });
     await editor.getByRole("textbox", { name: "Title", exact: true }).fill("Edited after the one-time upgrade");
     await editor.getByRole("button", { name: "Save", exact: true }).click();
-    const edited = await snapshot(page, before);
+    const edited = await snapshot(page, expected);
     await page.addInitScript(() => {
       IDBObjectStore.prototype.put = function() {
         throw new Error("A second launch must not write or repeat the upgrade");
@@ -121,7 +124,7 @@ for (const keyless of [false, true]) {
     });
     await page.reload();
     await expect(page.getByRole("heading", { name: "Inbox", exact: true })).toBeVisible();
-    expect(canonical(await snapshot(page, before))).toEqual(canonical(edited));
+    expect(canonical(await snapshot(page, expected))).toEqual(canonical(edited));
     expect(await records(page, "meta")).toEqual(meta);
   });
 }
@@ -175,6 +178,7 @@ test("a late v4 upgrade quota failure leaves the complete original database inta
   await page.evaluate(() => { (window as any).__failMigration = false; });
   await page.getByRole("button", { name: "Retry opening data", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Inbox", exact: true })).toBeVisible();
-  expect(canonical(await snapshot(page, before))).toEqual(canonical(expectedUpgrade(before)));
+  const expected = expectedUpgrade(before);
+  expect(canonical(await snapshot(page, expected))).toEqual(canonical(expected));
   expect(canonical((await records(page, "meta")).find(row => row.id === "pre-v6").data.data)).toEqual(canonical(before));
 });

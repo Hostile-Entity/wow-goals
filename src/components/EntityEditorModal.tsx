@@ -3,10 +3,9 @@ import {
   AppData,
   GoalDraft,
   ProjectDraft,
-  RoutineDraft,
   TaskDraft,
 } from "../state/useAppData";
-import { EntityType, Goal, ItemStatus, Note, Project, Routine, Task } from "../types";
+import { EntityType, Goal, ItemStatus, Note, Project, Task } from "../types";
 import { Dialog } from "./Dialog";
 import { EntityActions } from "./EntityActions";
 import { useAction } from "./useAction";
@@ -24,7 +23,7 @@ import { addTypedTopic, TopicChoice, TopicPicker } from "./TopicPicker";
 interface Props {
   mode: "create" | "edit";
   type: EntityType;
-  entity?: Note | Task | Project | Goal | Routine;
+  entity?: Note | Task | Project | Goal;
   /** Starts a new task made from a note. */
   initialTask?: { title: string; sourceNoteId: string };
   goals: AppData["linkableGoals"];
@@ -33,7 +32,6 @@ interface Props {
   onSaveTask(input: TaskDraft, revision?: string): Promise<void>;
   onSaveProject(input: ProjectDraft, revision?: string): Promise<void>;
   onSaveGoal(input: GoalDraft, revision?: string): Promise<void>;
-  onSaveRoutine(input: RoutineDraft, revision?: string): Promise<void>;
   onSaveNote(input: NoteDraft, revision?: string): Promise<Note | undefined>;
   onOpen(type: EntityType, id: string): void;
   onConverted(type: Exclude<EntityType, "note">, id: string, note: Note): void;
@@ -56,7 +54,6 @@ export function EntityEditorModal(props: Props) {
     onSaveTask,
     onSaveProject,
     onSaveGoal,
-    onSaveRoutine,
     onSaveNote,
     onOpen,
     onConverted,
@@ -174,11 +171,6 @@ export function EntityEditorModal(props: Props) {
             deadline: deadline || undefined,
             goalId: goalId || undefined,
           },
-          revision,
-        );
-      if (type === "routine")
-        await onSaveRoutine(
-          { ...common, goalId: goalId || undefined },
           revision,
         );
       if (type === "goal")
@@ -439,7 +431,7 @@ export function EntityEditorModal(props: Props) {
               </div>
             </details>
           )}
-          {(type === "project" || type === "routine") && (
+          {type === "project" && (
             <fieldset className="editor-group"><legend>Links</legend>{goalField}</fieldset>
           )}
           {sourceNoteId && (
@@ -592,7 +584,7 @@ export function EntityEditorModal(props: Props) {
             <>
               <h4>Convert to…</h4>
               <p className="meta">This converts and archives the whole note.</p>
-              <div className="actions">
+              <div className="actions convert-actions">
                 <button
                   disabled={action.pending || !title.trim()}
                   onClick={() => triage("task")}
@@ -610,12 +602,6 @@ export function EntityEditorModal(props: Props) {
                   onClick={() => triage("goal")}
                 >
                   Goal
-                </button>
-                <button
-                  disabled={action.pending || !title.trim()}
-                  onClick={() => triage("routine")}
-                >
-                  Routine
                 </button>
               </div>
             </>

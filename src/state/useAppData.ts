@@ -27,7 +27,6 @@ import {
   ItemStatus,
   Note,
   Project,
-  Routine,
   Task,
   TopicColor,
   WeeklyReview,
@@ -57,8 +56,6 @@ import {
   sortItems,
   sortNotes,
   sortTasks,
-  sortRoutines,
-  completionsForDay,
   savedStatusFilter,
   StatusFilter,
   statusLabel,
@@ -94,7 +91,7 @@ import { ReviewFields, WeeklyReviewConflict, weeklyReviewCommand } from "./weekl
 export { getStatusBucket };
 export type { FilterKey, StatusFilter };
 export type Tab = "notes" | "library" | "tasks" | "projects" | "more";
-export type MoreTab = "routines" | "goals" | "review";
+export type MoreTab = "goals" | "review";
 export type TaskDraft = {
   title: string;
   description?: string;
@@ -119,11 +116,6 @@ export type GoalDraft = {
   description?: string;
   metrics?: GoalMetric[];
   primaryMetricId?: string;
-};
-export type RoutineDraft = {
-  title: string;
-  description?: string;
-  goalId?: string;
 };
 export function formatDateTime(iso: string) {
   const d = new Date(iso);
@@ -199,7 +191,7 @@ export function useAppData(wantsLogs = false) {
   const {
     data: state, stateRef, loaded, error, setError, reloadAll, run, applyCommitted,
     notifyReplacement, logsReady, reviewReady,
-  } = useLiveSnapshot(wantsLogs || wantsChartHistory, tab === "more" && moreTab === "review", now, setNow);
+  } = useLiveSnapshot(wantsLogs || wantsChartHistory, tab === "more" && moreTab === "review", setNow);
   const topicById = useMemo(
     () => new Map(state.topics.map((topic) => [topic.id, topic])),
     [state.topics],
@@ -448,17 +440,6 @@ export function useAppData(wantsLogs = false) {
       event("create", "goal", goal.id, "Added goal"),
     ]);
   }
-  async function createRoutine(draft: RoutineDraft) {
-    const routine: Routine = {
-      ...base("routine", draft.title),
-      ...draft,
-      description: draft.description ?? "",
-    };
-    await mutate({ write: ["routines", "logs"] }, () => [
-      { store: "routines", row: routine },
-      event("create", "routine", routine.id, "Added routine"),
-    ]);
-  }
   async function triageNote(
     note: Note, to: Exclude<EntityType, "note">, newTopics: string[] = [],
   ) {
@@ -483,9 +464,9 @@ export function useAppData(wantsLogs = false) {
       {
         read: [
           { store: "notes", key: id },
-          "tasks", "projects", "goals", "routines", "completions",
+          "tasks", "projects", "goals", "completions",
         ],
-        write: ["notes", "tasks", "projects", "goals", "routines", "logs"],
+        write: ["notes", "tasks", "projects", "goals", "logs"],
       },
       (records) => undoTriageCommand(records, id, logicalDay),
     );
@@ -542,7 +523,7 @@ export function useAppData(wantsLogs = false) {
               current.projects.find((p) => p.id === id)!.description,
             ).filter((todo) => !todo.checked).length +
             current.tasks.filter((t) => t.projectId === id && isOpen(t)).length
-          : [...current.projects, ...current.tasks, ...current.routines].filter(
+          : [...current.projects, ...current.tasks].filter(
               (row) => row.goalId === id && isUnfinished(row),
             ).length;
       if (
@@ -571,74 +552,14 @@ export function useAppData(wantsLogs = false) {
     await mutate(
       {
         read: [
-          "tasks", "projects", "routines",
+          "tasks", "projects",
           ...(type === "note" ? [{ store: "notes" as const, key: id }] : []),
           ...(type === "goal" ? [{ store: "goals" as const, key: id }] : []),
         ],
-        write: [entityStores[type], "tasks", "projects", "routines", "logs"],
+        write: [entityStores[type], "tasks", "projects", "logs"],
       },
       (records) => deleteEntityCommand(records, type, id, logicalDay),
     );
-  }
-  async function toggleRoutineCompletionForDay(
-    id: string,
-    day: string,
-    fromToday = false,
-  ) {
-    const existing = stateRef.current.completions.some(
-      (c) => c.entityType === "routine" && c.entityId === id && c.date === day,
-    );
-    if (
-      (!fromToday || existing) &&
-      !window.confirm(
-        `${existing ? "Remove" : "Mark"} routine completion for ${day}?`,
-      )
-    )
-      return;
-    await mutate({
-      read: [{ store: "completions", index: "by-date", key: day }, { store: "routines", key: id }],
-      write: ["completions", "logs"],
-    }, (records) => {
-      const routine = findEntity(records, "routine", id);
-      if (fromToday && routine.status !== "enabled")
-        throw new Error("Unarchive this routine before completing it.");
-      const matches = records.completions.filter(
-        (c) =>
-          c.entityType === "routine" && c.entityId === id && c.date === day,
-      );
-      // If another tab already performed the action that was presented, do
-      // not turn a second tap into the opposite action.
-      if (existing !== (matches.length > 0)) return [];
-      return existing
-        ? [
-            ...matches.map((c) => ({
-              store: "completions" as const,
-              deleteId: c.id,
-            })),
-            event("undo-complete", "routine", id, { occurredDay: day }),
-          ]
-        : [
-            {
-              store: "completions",
-              row: {
-                id: `routine_${id}_${day}`,
-                entityType: "routine",
-                entityId: id,
-                date: day,
-                completedAt:
-                  day === logicalDay
-                    ? nowIso()
-                    : new Date(
-                        `${day}T${String(dayStartHour).padStart(2, "0")}:00:00`,
-                      ).toISOString(),
-              },
-            },
-            event("complete", "routine", id, { occurredDay: day }),
-          ];
-    });
-  }
-  async function completeRoutine(id: string) {
-    await toggleRoutineCompletionForDay(id, logicalDay, true);
   }
   async function toggleProjectTodo(
     id: string,
@@ -707,7 +628,7 @@ export function useAppData(wantsLogs = false) {
     download(backupPayload(data), `wow-goals-backup-${logicalDay}.json`);
     await setSettings({ lastBackupAt: nowIso() });
   }
-  async function exportSafetySnapshot(which: "pre-v2" | "pre-v3" | "pre-v4" | "pre-v5" | "pre-v6" | "pre-import") {
+  async function exportSafetySnapshot(which: "pre-v2" | "pre-v3" | "pre-v4" | "pre-v5" | "pre-v6" | "pre-v7" | "pre-import") {
     const saved = await getById("meta", which);
     if (!saved?.data) {
       throw new Error("No safety snapshot exists yet.");
@@ -786,10 +707,6 @@ export function useAppData(wantsLogs = false) {
     return counts;
   }, [state.notes]);
   const activeProjects = useMemo(() => sortItems(state.projects, "active"), [state.projects]);
-  const dayCompletions = useMemo(
-    () => completionsForDay(state.completions, logicalDay),
-    [state.completions, logicalDay],
-  );
   const primaryMetric = (goal: Goal) =>
     goal.metrics.find((metric) => metric.id === goal.primaryMetricId) ??
     goal.metrics[0];
@@ -892,8 +809,6 @@ export function useAppData(wantsLogs = false) {
     topics,
     recentTopics: useMemo(() => topics.slice(0, RECENT_TOPICS), [topics]),
     taskGroups,
-    todaysRoutines: useMemo(() => sortItems(state.routines, "enabled")
-      .sort((a, b) => a.title.localeCompare(b.title)), [state.routines]),
     filteredTasks: useMemo(
       () => sortTasks(state.tasks, effectiveFilters.tasks, logicalDay),
       [state.tasks, effectiveFilters.tasks, logicalDay],
@@ -906,10 +821,6 @@ export function useAppData(wantsLogs = false) {
       () => sortItems(state.goals, effectiveFilters.goals),
       [state.goals, effectiveFilters.goals],
     ),
-    filteredRoutines: useMemo(
-      () => sortRoutines(state.routines, dayCompletions.routines, effectiveFilters.routines),
-      [state.routines, dayCompletions.routines, effectiveFilters.routines],
-    ),
     linkableGoals: state.goals.filter(isOpen),
     linkableProjects: state.projects.filter(isOpen),
     activeNoteCount: state.notes.filter((note) => note.status === "inbox" && !note.triagedTo)
@@ -917,10 +828,7 @@ export function useAppData(wantsLogs = false) {
     activeProjects,
     nextProjectTasks,
     primaryMetric,
-    statusLabel: (row: Pick<BaseEntity, "status" | "id">) =>
-      row.status === "enabled" && dayCompletions.routines.has(row.id)
-        ? "Completed" : statusLabel(row.status),
-    isRoutineCompletedToday: (id: string) => dayCompletions.routines.has(id),
+    statusLabel: (row: Pick<BaseEntity, "status">) => statusLabel(row.status),
     addNote,
     saveNote,
     createTopic,
@@ -937,13 +845,10 @@ export function useAppData(wantsLogs = false) {
     createTask,
     createProject,
     createGoal,
-    createRoutine,
     triageNote,
     undoTriage,
     completeTask,
     postponeTask,
-    completeRoutine,
-    toggleRoutineCompletionForDay,
     setStatus,
     permanentDelete,
     toggleProjectTodo,

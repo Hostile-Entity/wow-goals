@@ -321,8 +321,6 @@ for (const theme of ["light", "wow"]) {
     await expect(page.locator(".review-wrap")).toHaveCSS("gap", "8px");
     await page.getByRole("button", { name: "Goals", exact: true }).click();
     await checkCard("#item-goal-goal-a");
-    await page.getByRole("button", { name: "Routines", exact: true }).click();
-    await checkCard("#item-routine-routine-a");
     await page.getByRole("button", { name: "Open app settings" }).click();
     const settings = page.getByRole("dialog", { name: "App Settings", exact: true });
     await expect(settings.locator(".modal-body")).toHaveCSS("gap", "8px");
@@ -894,7 +892,7 @@ test("stale editor refuses to overwrite a changed record", async ({ page }) => {
   ).toHaveValue("My unsaved draft");
 });
 
-test("fresh create flows, task completion, daily routine, review and full reset", async ({
+test("fresh create flows, task completion, review and full reset", async ({
   page,
 }) => {
   await page.goto("./");
@@ -954,22 +952,6 @@ test("fresh create flows, task completion, daily routine, review and full reset"
     .getByRole("textbox", { name: "Title", exact: true })
     .fill("Health");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
-  await page.getByRole("button", { name: "Routines", exact: true }).click();
-  await page.getByRole("button", { name: "+ Routine", exact: true }).click();
-  dialog = page.getByRole("dialog", { name: "Create routine", exact: true });
-  await dialog
-    .getByRole("textbox", { name: "Title", exact: true })
-    .fill("Stretch");
-  await dialog
-    .getByRole("combobox", { name: "Goal", exact: true })
-    .selectOption({ label: "Health" });
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
-  await page.locator(".entity-card").filter({ hasText: "Stretch" })
-    .getByRole("button", { name: "Edit", exact: true }).click();
-  dialog = page.getByRole("dialog", { name: "Edit routine", exact: true });
-  await dialog.getByRole("button", { name: "Done today", exact: true }).click();
-  await expect(dialog.getByRole("button", { name: "Undo today's completion", exact: true })).toBeVisible();
-  await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await page.getByRole("button", { name: "Review", exact: true }).click();
   await page.getByPlaceholder("What changed this week?").fill("A useful week");
   await page
@@ -997,7 +979,6 @@ test("fresh create flows, task completion, daily routine, review and full reset"
   await expect.poll(async () => (await records(page, "tasks")).length).toBe(0);
   expect(await records(page, "meta")).toEqual([{ id: "status-schema", data: DB_VERSION }]);
   expect(await records(page, "notes")).toEqual([]);
-  expect(await records(page, "routines")).toEqual([]);
 });
 
 test("a real failed upgrade preserves v1 data and can retry without a reset", async ({
@@ -1051,7 +1032,7 @@ test("a real failed upgrade preserves v1 data and can retry without a reset", as
 });
 
 for (const version of [2, 3]) {
-test(`v${version} upgrade preserves every record, uses only comfortable cards and records completion`, async ({ page }) => {
+test(`v${version} upgrade preserves everything but routines, uses only comfortable cards and records completion`, async ({ page }) => {
   const data = migrateV1(legacyFixture() as unknown as AppStateData);
   data.notes[0].status = "reference";
   data.settings.focusTaskIds = ["task-b"];
@@ -1074,7 +1055,16 @@ test(`v${version} upgrade preserves every record, uses only comfortable cards an
   }, { data, version });
   await page.goto("./");
   await expect(page.getByRole("heading", { name: "Inbox", exact: true })).toBeVisible();
+  expect(await page.evaluate(() => new Promise<boolean>((resolve, reject) => {
+    const request = indexedDB.open("wow-goals-db");
+    request.onsuccess = () => {
+      resolve(request.result.objectStoreNames.contains("routines"));
+      request.result.close();
+    };
+    request.onerror = () => reject(request.error);
+  }))).toBe(false);
   for (const [store, before] of Object.entries(data)) {
+    if (store === "routines") continue;
     const after = await records(page, store);
     if (store === "settings") expect(after[0]).toEqual({ ...before, listDensity: "comfortable", focusTaskIds: [] });
     else expect(canonical(after)).toEqual(canonical(migrateLegacy(data, version)[store as keyof AppStateData]));
@@ -1178,10 +1168,8 @@ test("cards keep content clear of actions, with a date-only label", async ({ pag
     await checkCard(selector);
   }
   await tab(page, "More").click();
-  for (const [name, selector] of [["Goals", "#item-goal-goal-a"], ["Routines", "#item-routine-routine-a"]]) {
-    await page.getByRole("button", { name, exact: true }).click();
-    await checkCard(selector);
-  }
+  await page.getByRole("button", { name: "Goals", exact: true }).click();
+  await checkCard("#item-goal-goal-a");
   await tab(page, "Inbox").click();
   const card = page.locator("#item-note-note-a");
   await card.getByRole("button", { name: "Edit", exact: true }).click();
@@ -1312,7 +1300,7 @@ test("note description grows with the viewport while title and actions stay visi
     await expect.poll(() => editor.evaluate(el => Math.round(el.getBoundingClientRect().height))).toBe(height);
     await expect(description).toBeInViewport({ ratio: 1 });
     await expect(editor.getByRole("textbox", { name: "Title", exact: true })).toBeInViewport({ ratio: 1 });
-    for (const name of ["Task", "Project", "Goal", "Routine", "Copy text", "Archive", "Delete", "Save"]) {
+    for (const name of ["Task", "Project", "Goal", "Copy text", "Archive", "Delete", "Save"]) {
       await expect(editor.getByRole("button", { name, exact: true })).toBeInViewport({ ratio: 1 });
     }
     heights.push((await description.boundingBox())!.height);

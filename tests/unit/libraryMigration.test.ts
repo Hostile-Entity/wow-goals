@@ -5,7 +5,7 @@ import { clearDatabase, openDatabase, readSnapshot, replaceSnapshot } from "../.
 import {
   backupPayload, danglingReferences, parseBackup, safetyCopyPayload,
 } from "../../src/db/backup";
-import { emptyData, migrateLegacy, migrateV1, migrateV5 } from "../../src/db/schema";
+import { DB_VERSION, emptyData, migrateLegacy, migrateV1, migrateV5, migrateV6 } from "../../src/db/schema";
 import { migrateStatuses } from "../../src/db/statuses";
 import { applyChanges, undoTriageCommand } from "../../src/state/commands";
 import type { AppStateData, Task } from "../../src/types";
@@ -89,7 +89,7 @@ describe("schema 5 to 6 rules", () => {
       expect(topicIds).toEqual([]);
       expect(rest).toEqual(original.notes.find((row) => row.id === note.id));
     }
-    for (const key of ["projects", "goals", "routines", "completions", "reviews", "logs"] as const)
+    for (const key of ["projects", "goals", "completions", "reviews", "logs"] as const)
       expect(next[key]).toBe(before[key]);
     expect(before).toEqual(original);
 
@@ -125,14 +125,14 @@ describe("schema 5 to 6 rules", () => {
   });
 });
 
-describe("schema 6 upgrade", () => {
+describe("upgrading schema 5", () => {
   it.each([5, 9])("upgrades physical version %s once and keeps both safety copies", async (version) => {
     vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
     const before = v5Data();
     const name = await seed(before, { version });
     let db = await openDatabase(name);
     const after = await readSnapshot(db);
-    expect(canonical(after)).toEqual(canonical(migrateV5(before, NOW)));
+    expect(canonical(after)).toEqual(canonical(migrateV6(migrateV5(before, NOW))));
     const meta = await metadata(db);
     expect(meta.find((row) => row.id === "pre-v5").data).toBe("original pre-v5 copy");
     const { data: copy } = meta.find((row) => row.id === "pre-v6");
@@ -191,7 +191,7 @@ describe("schema 6 upgrade", () => {
 
   describe("repairing current data never runs the upgrade again", () => {
     const current = () => {
-      const data = migrateV5(v5Data(), NOW);
+      const data = migrateV6(migrateV5(v5Data(), NOW));
       data.topics = [{ id: "topic", name: "Ideas", createdAt: at, updatedAt: at }];
       // Running the upgrade again would pin this note and clear its topic.
       data.notes.push({
@@ -206,7 +206,7 @@ describe("schema 6 upgrade", () => {
 
     it("when indexes or a store are missing", async () => {
       const data = current();
-      const name = await seed(without(data, "reviews"), { version: 6, schema: 6 });
+      const name = await seed(without(data, "reviews"), { version: DB_VERSION, schema: DB_VERSION });
       const db = await openDatabase(name);
       expect(canonical(await readSnapshot(db))).toEqual(canonical({ ...data, reviews: [] }));
       expect((await metadata(db)).map((row) => row.id)).toEqual(["pre-v5", "status-schema"]);
@@ -215,17 +215,17 @@ describe("schema 6 upgrade", () => {
 
     it("when the topics store itself is missing", async () => {
       const data = current();
-      const db = await openDatabase(await seed(without(data, "topics"), { version: 6, schema: 6 }));
+      const db = await openDatabase(await seed(without(data, "topics"), { version: DB_VERSION, schema: DB_VERSION }));
       expect(canonical(await readSnapshot(db))).toEqual(canonical({ ...data, topics: [] }));
       db.close();
     });
 
     it.each([true, false])("when the marker is missing (meta store=%s)", async (meta) => {
       const data = current();
-      const db = await openDatabase(await seed(data, { version: 6, schema: null, meta }));
+      const db = await openDatabase(await seed(data, { version: DB_VERSION, schema: null, meta }));
       expect(canonical(await readSnapshot(db))).toEqual(canonical(data));
       const saved = await metadata(db);
-      expect(saved.find((row) => row.id === "status-schema").data).toBe(6);
+      expect(saved.find((row) => row.id === "status-schema").data).toBe(DB_VERSION);
       expect(saved.some((row) => row.id === "pre-v6")).toBe(false);
       db.close();
     });
@@ -233,7 +233,7 @@ describe("schema 6 upgrade", () => {
     it("when settings are damaged", async () => {
       const data = current();
       const damaged = { ...data, settings: { ...data.settings, listDensity: "compact" } };
-      const db = await openDatabase(await seed(damaged, { version: 6, schema: 6 }));
+      const db = await openDatabase(await seed(damaged, { version: DB_VERSION, schema: DB_VERSION }));
       expect(canonical(await readSnapshot(db))).toEqual(canonical(data));
       db.close();
     });
@@ -241,7 +241,7 @@ describe("schema 6 upgrade", () => {
 
   it("restores and deletes topics with everything else", async () => {
     const db = await openDatabase(`restore-${crypto.randomUUID()}`);
-    const data = migrateV5(v5Data(), NOW);
+    const data = migrateV6(migrateV5(v5Data(), NOW));
     data.topics = [{ id: "topic", name: "Ideas", createdAt: at, updatedAt: at }];
     await replaceSnapshot(db, data);
     expect((await readSnapshot(db)).topics).toEqual(data.topics);
@@ -255,9 +255,9 @@ describe("schema 6 upgrade", () => {
   });
 });
 
-describe("schema 6 backups", () => {
+describe("current backups", () => {
   const current = () => {
-    const data = migrateV5(v5Data(), NOW);
+    const data = migrateV6(migrateV5(v5Data(), NOW));
     data.topics = [
       { id: "ideas", name: "Ideas", color: "teal", createdAt: at, updatedAt: at },
       { id: "buy", name: "To buy", createdAt: at, updatedAt: at },
@@ -284,7 +284,7 @@ describe("schema 6 backups", () => {
   it("upgrades schema 1–5 backups that have no topics", () => {
     vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
     const v5 = v5Data();
-    expect(parseBackup({ app: "wow-goals", schemaVersion: 5, data: v5 })).toEqual(migrateV5(v5, NOW));
+    expect(parseBackup({ app: "wow-goals", schemaVersion: 5, data: v5 })).toEqual(migrateV6(migrateV5(v5, NOW)));
     const v4 = migrateV1(legacyFixture() as unknown as AppStateData);
     expect(parseBackup({ app: "wow-goals", schemaVersion: 4, data: v4 })).toEqual(migrateLegacy(v4, 4, NOW));
     const v1 = { app: "wow-goals", schemaVersion: 1, data: legacyFixture() };
@@ -304,7 +304,7 @@ describe("schema 6 backups", () => {
     const v4 = migrateV1(legacyFixture() as unknown as AppStateData);
     expect(safetyCopyPayload(v4).schemaVersion).toBe(4);
     expect(parseBackup(safetyCopyPayload(v4)).topics).toEqual([]);
-    expect(safetyCopyPayload(current()).schemaVersion).toBe(6);
+    expect(safetyCopyPayload(current()).schemaVersion).toBe(DB_VERSION);
   });
 
   it.each<[string, (data: any) => void]>([

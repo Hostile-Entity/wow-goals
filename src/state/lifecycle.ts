@@ -1,34 +1,30 @@
-import { BaseEntity, DailyCompletion, EntityType, ItemStatus, Note, Routine, Task } from "../types";
+import { BaseEntity, EntityType, ItemStatus, Note, Task } from "../types";
 
-export type FilterKey = "library" | "tasks" | "projects" | "routines" | "goals";
+export type FilterKey = "library" | "tasks" | "projects" | "goals";
 // "actionable" is the Open view of Tasks: Now, Next and Someday.
-export type StatusFilter = "all" | "actionable" | "completed-today" | ItemStatus;
+export type StatusFilter = "all" | "actionable" | ItemStatus;
 export const entityStores = {
   note: "notes",
   task: "tasks",
   project: "projects",
   goal: "goals",
-  routine: "routines",
 } as const;
 export const lifecycle: Record<EntityType, ItemStatus[]> = {
   note: ["inbox", "reference", "archived"],
   task: ["doing", "open", "someday", "done", "archived"],
   project: ["planned", "active", "done", "archived"],
   goal: ["active", "achieved", "archived"],
-  routine: ["enabled", "archived"],
 };
 export const initialStatus: Record<EntityType, ItemStatus> = {
   note: "inbox",
   task: "open",
   project: "planned",
   goal: "active",
-  routine: "enabled",
 };
 export const defaultFilters: Record<FilterKey, StatusFilter> = {
   library: "reference",
   tasks: "actionable",
   projects: "planned",
-  routines: "enabled",
   goals: "active",
 };
 export function filterOptions(key: FilterKey): StatusFilter[] {
@@ -37,9 +33,7 @@ export function filterOptions(key: FilterKey): StatusFilter[] {
     (type) => entityStores[type] === key,
   )!;
   if (type === "task") return ["actionable", "done", "archived", "all"];
-  return type === "routine"
-    ? ["enabled", "completed-today", "archived", "all"]
-    : [...lifecycle[type], "all"];
+  return [...lifecycle[type], "all"];
 }
 
 export function savedStatusFilter(key: FilterKey, value: unknown): StatusFilter {
@@ -56,21 +50,20 @@ export function statusLabel(status: ItemStatus): string {
     inbox: "Inbox", reference: "Library", processed: "Archived",
     open: "Next", doing: "Now", someday: "Someday", done: "Completed",
     planned: "Planned", active: "Active", paused: "Archived",
-    enabled: "On", achieved: "Completed", archived: "Archived", discarded: "Archived",
+    achieved: "Completed", archived: "Archived", discarded: "Archived",
   };
   return labels[status];
 }
 
 export function filterLabel(key: FilterKey, value: StatusFilter): string {
   if (value === "all") return "All items";
-  if (value === "completed-today") return "Completed";
   if (key === "library" && value === "reference") return "Active";
   return value === "actionable"
     ? key === "tasks" ? "Open" : statusLabel(defaultFilters[key] as ItemStatus)
     : statusLabel(value);
 }
 export function isOpen(item: Pick<BaseEntity, "status">): boolean {
-  return ["inbox", "reference", "open", "doing", "someday", "planned", "active", "enabled"].includes(
+  return ["inbox", "reference", "open", "doing", "someday", "planned", "active"].includes(
     item.status,
   );
 }
@@ -156,27 +149,6 @@ export function nextTasksByProject(sortedOpenTasks: Task[]) {
 
 export function isUnfinished(item: Pick<BaseEntity, "status">): boolean {
   return isOpen(item);
-}
-
-export function completionsForDay(completions: DailyCompletion[], day: string) {
-  const routines = new Set<string>();
-  let taskCount = 0;
-  let routineCount = 0;
-  for (const row of completions) {
-    if (row.date !== day) continue;
-    if (row.entityType === "task") taskCount++;
-    if (row.entityType === "routine") {
-      routineCount++; // Preserve the counts of duplicate legacy completion rows.
-      routines.add(row.entityId);
-    }
-  }
-  return { routines, taskCount, routineCount };
-}
-
-export function sortRoutines(routines: Routine[], completed: ReadonlySet<string>, filter: StatusFilter) {
-  if (filter !== "enabled" && filter !== "completed-today") return sortItems(routines, filter);
-  return sortItems(routines, "enabled").filter(routine =>
-    completed.has(routine.id) === (filter === "completed-today"));
 }
 
 export function statusActionLabel(type: EntityType, current: ItemStatus, target: ItemStatus) {

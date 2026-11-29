@@ -5,7 +5,7 @@ import { useAction } from "./useAction";
 interface SettingsModalProps {
   lastBackupAt?: string;
   backupDue: boolean;
-  exportSafetySnapshot(which: "pre-v2" | "pre-v3" | "pre-v4" | "pre-v5" | "pre-v6" | "pre-import"): Promise<void>;
+  exportSafetySnapshot(which: "pre-v2" | "pre-v3" | "pre-v4" | "pre-v5" | "pre-v6" | "pre-v7" | "pre-import"): Promise<void>;
   showDebugTools: boolean;
   setShowDebugTools(next: boolean): void;
   swVersion: string;
@@ -140,9 +140,13 @@ export function SettingsModal({
             original numeric rank is retained as a tie-breaker. Existing moved
             deadlines are preserved, not guessed. The upgrade is atomic and runs
             once. Pinned notes move to the Library and stay pinned. Focus tasks
-            move to Now unless they are planned for later.
+            move to Now unless they are planned for later. Routines are removed.
+            If there are any, a safety copy is kept.
           </p>
           <div className="actions">
+            <button onClick={() => void action.run(() => exportSafetySnapshot("pre-v7"))}>
+              Export pre-routine-removal data
+            </button>
             <button onClick={() => void action.run(() => exportSafetySnapshot("pre-v6"))}>
               Export pre-Library-upgrade data
             </button>

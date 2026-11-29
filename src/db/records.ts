@@ -18,7 +18,7 @@ export type Records<K extends StoreName = StoreName> = {
   [S in K]: StoreMap[S][];
 };
 
-type IndexNames = { completions: "by-date"; reviews: "by-week" };
+type IndexNames = { reviews: "by-week" };
 export type StoreRead<K extends StoreName = StoreName> =
   | K
   | { store: K; key: IDBValidKey; index?: never }

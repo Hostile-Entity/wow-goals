@@ -1,8 +1,8 @@
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
 import {
-  completionsForDay, defaultFilters, filterLabel, filterOptions, isOpen, lifecycle, savedStatusFilter,
-  sortNotes, sortRoutines, statusActionLabel, statusLabel,
+  defaultFilters, filterLabel, filterOptions, isOpen, lifecycle, savedStatusFilter,
+  sortNotes, statusActionLabel, statusLabel,
 } from "../../src/state/lifecycle";
 import { migrateLegacy } from "../../src/db/schema";
 import { completeTaskCommand, triageCommand, undoTriageCommand, applyChanges } from "../../src/state/commands";
@@ -20,8 +20,7 @@ describe("simplified lifecycle", () => {
     expect(labels("tasks")).toEqual(["Open", "Completed", "Archived", "All items"]);
     expect(labels("projects")).toEqual(["Planned", "Active", "Completed", "Archived", "All items"]);
     expect(labels("goals")).toEqual(["Active", "Completed", "Archived", "All items"]);
-    expect(labels("routines")).toEqual(["On", "Completed", "Archived", "All items"]);
-    expect(defaultFilters).toEqual({ library: "reference", tasks: "actionable", projects: "planned", goals: "active", routines: "enabled" });
+    expect(defaultFilters).toEqual({ library: "reference", tasks: "actionable", projects: "planned", goals: "active" });
     for (const statuses of Object.values(lifecycle))
       expect(statuses.some(status => ["discarded", "paused", "processed"].includes(status))).toBe(false);
   });
@@ -35,8 +34,6 @@ describe("simplified lifecycle", () => {
     expect(savedStatusFilter("projects", "actionable")).toBe("planned");
     expect(savedStatusFilter("tasks", "discarded")).toBe("archived");
     expect(savedStatusFilter("projects", "paused")).toBe("archived");
-    expect(savedStatusFilter("routines", "paused")).toBe("archived");
-    expect(savedStatusFilter("routines", "completed-today")).toBe("completed-today");
     expect(savedStatusFilter("goals", "invalid")).toBe("active");
   });
 
@@ -62,24 +59,6 @@ describe("simplified lifecycle", () => {
     const task = state.tasks[0];
     task.status = "archived";
     expect(() => completeTaskCommand(records(state), task.id, "2026-11-13")).toThrow("Unarchive");
-  });
-
-  it("derives routine Completed from today's history, never from a permanent status", () => {
-    const state = data();
-    const routine = state.routines[0];
-    const completions = [{
-      id: "today", entityType: "routine" as const, entityId: routine.id,
-      date: "2026-11-13", completedAt: "2026-11-13T12:00:00Z",
-    }];
-    const ids = (day: string) => completionsForDay(completions, day).routines;
-    expect(sortRoutines(state.routines, ids("2026-11-13"), "enabled")).toEqual([]);
-    expect(sortRoutines(state.routines, ids("2026-11-13"), "completed-today")).toEqual([routine]);
-    expect(sortRoutines(state.routines, ids("2026-11-14"), "enabled")).toEqual([routine]);
-    expect(sortRoutines(state.routines, ids("2026-11-14"), "completed-today")).toEqual([]);
-    routine.status = "archived";
-    expect(sortRoutines(state.routines, ids("2026-11-13"), "completed-today")).toEqual([]);
-    expect(sortRoutines(state.routines, ids("2026-11-13"), "all")).toHaveLength(2);
-    expect(completions).toHaveLength(1);
   });
 
   it("archives converted pinned notes while preserving their link and undo destination", () => {

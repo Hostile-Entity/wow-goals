@@ -19,10 +19,10 @@ export function useSearch(data: AppStateData, screen: SearchScope) {
     return () => window.clearTimeout(timer);
   }, [isOpen, query]);
 
-  const { notes, tasks, projects, goals, routines } = data;
+  const { notes, tasks, projects, goals } = data;
   const results = useMemo(
-    () => buildSearchResults(scope.select({ notes, tasks, projects, goals, routines }), debouncedQuery),
-    [notes, tasks, projects, goals, routines, scope, debouncedQuery],
+    () => buildSearchResults(scope.select({ notes, tasks, projects, goals }), debouncedQuery),
+    [notes, tasks, projects, goals, scope, debouncedQuery],
   );
   return {
     isOpen,

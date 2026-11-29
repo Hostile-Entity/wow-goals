@@ -4,10 +4,12 @@ import {
   DB_NAME,
   DB_VERSION,
   emptyData,
+  hasRoutineData,
   inferSchema,
+  LegacyData,
   migrateLegacy,
 } from "./schema";
-import { dayStringFromDate, logicalDayAt, toDayString } from "./days";
+import { dayStringFromDate, toDayString } from "./days";
 import type { Change, Mutation, Records, StoreMap, StoreName, StoreRead } from "./records";
 export { logicalDayAt, toDayString } from "./days";
 export type { Change, Mutation, PutChange, Records, StoreMap, StoreName, StoreRead } from "./records";
@@ -17,7 +19,6 @@ const REQUIRED_STORES: StoreName[] = [
   "tasks",
   "projects",
   "goals",
-  "routines",
   "completions",
   "reviews",
   "logs",
@@ -94,7 +95,6 @@ function ensureStores(db: IDBDatabase): void {
 }
 
 const indexes = [
-  ["completions", "by-date", "date"],
   ["reviews", "by-week", "weekKey"],
 ] as const;
 
@@ -139,9 +139,10 @@ function openAtVersion(name: string, version?: number): Promise<IDBDatabase> {
         createDatabase(db, tx);
         return;
       }
-      // The topics store is only ever created together with schema 6, so it
-      // identifies current data even if the marker is missing.
-      const fallback = db.objectStoreNames.contains("topics") ? DB_VERSION : undefined;
+      // Schema 6 added the topics store and schema 7 removed the routines store,
+      // so they identify the data even if the marker is missing.
+      const fallback = !db.objectStoreNames.contains("topics") ? undefined
+        : db.objectStoreNames.contains("routines") ? 6 : DB_VERSION;
       if (!db.objectStoreNames.contains("meta")) {
         upgradeDatabase(db, tx, fallback ?? 1, fail);
         return;
@@ -224,10 +225,10 @@ function upgradeDatabase(
   try {
     ensureStores(db);
     ensureIndexes(tx);
-    // Current data must never be migrated again: that would, for example, pin
-    // every Library note and replace the original pre-v6 safety copy.
+    // Each step runs once. Repeating one could, for example, pin every Library
+    // note or replace an original safety copy.
     if (schema === DB_VERSION) repairCurrentData(tx, fail);
-    else migrateData(tx, schema, fail);
+    else migrateData(db, tx, schema, fail);
   } catch (error) {
     fail(error);
   }
@@ -252,25 +253,31 @@ function repairCurrentData(tx: IDBTransaction, fail: (error: unknown) => void) {
 }
 
 function migrateData(
+  db: IDBDatabase,
   tx: IDBTransaction,
   schema: number | undefined,
   fail: (error: unknown) => void,
 ) {
   // Read the pre-upgrade snapshot and perform every migration write in this
   // versionchange transaction. Any failure rolls back both version and data.
-  readSnapshotInTransaction(tx, (snapshot, hadSettings) => {
+  const hadRoutines = db.objectStoreNames.contains("routines");
+  const routines = hadRoutines ? tx.objectStore("routines").getAll() : undefined;
+  readSnapshotInTransaction(tx, (current, hadSettings) => {
     try {
+      const snapshot: LegacyData = { ...current, routines: routines?.result ?? [] };
       const previousSchema = schema ?? inferSchema(snapshot);
       const next = migrateLegacy(snapshot, previousSchema);
-      // Older schemas had no topics; keep the safety copy exactly as it was.
-      const { topics: _topics, ...original } = snapshot;
+      // Keep the safety copy exactly as it was. Schemas before 6 had no topics.
+      const { topics, ...rest } = snapshot;
+      const original = previousSchema < 6 ? rest : { ...rest, topics };
       const meta = tx.objectStore("meta");
       const saveCopy = (id: string) => put(meta, {
         id,
         at: new Date().toISOString(),
         data: { app: "wow-goals", schemaVersion: previousSchema, data: original },
       });
-      saveCopy("pre-v6");
+      if (previousSchema < 6) saveCopy("pre-v6");
+      else if (hasRoutineData(snapshot)) saveCopy("pre-v7");
       // Keep older safety snapshots intact when their upgrade isn't running.
       if (previousSchema < 4) saveCopy("pre-v4");
       if (previousSchema === 1) {
@@ -296,11 +303,20 @@ function migrateData(
         const updated = next[storeName];
         if (before === updated) continue;
         const store = tx.objectStore(storeName);
+        if (updated.length < before.length) {
+          // Only routine completions are removed. No other completion changes.
+          deleteRoutineCompletions(tx);
+          continue;
+        }
         // Migration never reorders rows. Shared references were not changed.
         updated.forEach((row, index) => {
           if (row !== before[index]) put(store, row);
         });
       }
+      if (hadRoutines) db.deleteObjectStore("routines");
+      // It was only used to show which routines were done today.
+      const completions = tx.objectStore("completions");
+      if (completions.indexNames.contains("by-date")) completions.deleteIndex("by-date");
       if (!hadSettings || next.settings !== snapshot.settings)
         put(tx.objectStore("settings"), next.settings);
       put(meta, { id: "status-schema", data: DB_VERSION });
@@ -308,6 +324,17 @@ function migrateData(
       fail(error);
     }
   });
+}
+
+/** Use each record's own key, because the oldest stores did not use its ID. */
+function deleteRoutineCompletions(tx: IDBTransaction) {
+  const rows = tx.objectStore("completions").openCursor();
+  rows.onsuccess = () => {
+    const cursor = rows.result;
+    if (!cursor) return;
+    if (cursor.value.entityType === "routine") cursor.delete();
+    cursor.continue();
+  };
 }
 
 export async function openDb(): Promise<IDBDatabase> {
@@ -494,36 +521,27 @@ export function mutateDatabase<
 }
 
 export type AppStore = keyof AppStateData;
-export const coreStores = ["notes", "topics", "tasks", "projects", "goals", "routines", "settings"] as const;
+export const coreStores = ["notes", "topics", "tasks", "projects", "goals", "settings"] as const;
 
 export async function readAppStores(
   db: IDBDatabase,
   stores: AppStore[],
-  { completionAt, logKeys = [] }: { completionAt?: number; logKeys?: string[] } = {},
-): Promise<{ data: Partial<AppStateData>; completionDay?: string; logChanges: Change[] }> {
+  logKeys: string[] = [],
+): Promise<{ data: Partial<AppStateData>; logChanges: Change[] }> {
   const data: Partial<AppStateData> = {};
   const scope = new Set(stores);
-  if (completionAt !== undefined && scope.has("completions")) scope.add("settings");
   if (logKeys.length) scope.add("logs");
   const tx = db.transaction([...scope], "readonly");
   const done = txDone(tx);
-  let completionDay: string | undefined;
   const logChanges: Change<"logs">[] = [];
   for (const store of stores) {
-    if ((store === "completions" && completionAt !== undefined) || store === "settings") continue;
+    if (store === "settings") continue;
     const read = tx.objectStore(store).getAll();
     read.onsuccess = () => { (data[store] as unknown[]) = read.result; };
   }
   if (scope.has("settings")) {
     const read = tx.objectStore("settings").get("settings");
-    read.onsuccess = () => {
-      const settings = read.result ?? emptyData().settings;
-      if (stores.includes("settings")) data.settings = settings;
-      if (completionAt === undefined || !scope.has("completions")) return;
-      completionDay = logicalDayAt(completionAt, settings);
-      const rows = tx.objectStore("completions").index("by-date").getAll(completionDay);
-      rows.onsuccess = () => { data.completions = rows.result; };
-    };
+    read.onsuccess = () => { data.settings = read.result ?? emptyData().settings; };
   }
   for (const id of logKeys) {
     const read = tx.objectStore("logs").get(id);
@@ -533,7 +551,7 @@ export async function readAppStores(
   }
   await done;
   data.logs?.sort((a, b) => b.at.localeCompare(a.at));
-  return { data, completionDay, logChanges };
+  return { data, logChanges };
 }
 
 // Invoke the callback from the final request, while the transaction can still

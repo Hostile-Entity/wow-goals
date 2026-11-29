@@ -6,7 +6,6 @@ export const legacyLifecycle: Record<EntityType, ItemStatus[]> = {
   task: ["open", "doing", "done"],
   project: ["planned", "active", "paused", "done"],
   goal: ["active", "achieved"],
-  routine: ["enabled", "paused"],
 };
 
 /** Schema 5 statuses, fixed here so later additions are not accepted in its backups. */
@@ -15,12 +14,11 @@ export const schema5Lifecycle: Record<EntityType, ItemStatus[]> = {
   task: ["open", "doing", "done", "archived"],
   project: ["planned", "active", "done", "archived"],
   goal: ["active", "achieved", "archived"],
-  routine: ["enabled", "archived"],
 };
 
 export function hasRetiredStatuses(data: AppStateData): boolean {
   const retired = (status?: ItemStatus) => !!status && normalizeArchivedStatus(status) !== status;
-  return [data.notes, data.tasks, data.projects, data.goals, data.routines]
+  return [data.notes, data.tasks, data.projects, data.goals]
     .some((rows: BaseEntity[]) => rows.some((row) => retired(row.status))) ||
     data.notes.some((row) => retired(row.triagePreviousStatus));
 }
@@ -62,6 +60,5 @@ export function migrateStatuses(data: AppStateData): AppStateData {
     tasks: mapChangedRows(data.tasks, normalizeStatus),
     projects: mapChangedRows(data.projects, normalizeStatus),
     goals: mapChangedRows(data.goals, normalizeStatus),
-    routines: mapChangedRows(data.routines, normalizeStatus),
   };
 }

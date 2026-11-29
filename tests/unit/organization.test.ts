@@ -307,7 +307,6 @@ describe("search", () => {
     tasks: [task("task", { title: "buy", status: "done" })],
     projects: [project],
     goals: [{ ...base, id: "goal", title: "buy", status: "archived", metrics: [], primaryMetricId: "" }],
-    routines: [{ ...base, id: "routine", title: "buy", status: "archived" }],
   });
   const ids = (rows: { id: string }[]) => rows.map(({ id }) => id).sort();
 
@@ -332,8 +331,7 @@ describe("search", () => {
     ["Tasks", { tab: "tasks" }, ["task"]],
     ["Projects", { tab: "projects" }, ["p"]],
     ["Goals", { tab: "more", moreTab: "goals" }, ["goal"]],
-    ["Routines", { tab: "more", moreTab: "routines" }, ["routine"]],
-    ["everything", { tab: "more" }, ["archived", "goal", "inbox", "library", "p", "routine", "task"]],
+    ["everything", { tab: "more" }, ["archived", "goal", "inbox", "library", "p", "task"]],
   ] as const)("searches only %s from its screen", (label, place, expected) => {
     const scope = searchScope({ moreTab: "review", libraryView: "all", ...place });
     expect(scope.label).toBe(label);

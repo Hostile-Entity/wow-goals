@@ -259,78 +259,6 @@
   color: var(--muted);
 }
 
-.routine-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
-}
-
-.routine-btn {
-  min-height: var(--button-height);
-  padding: 4px 10px;
-  display: flex;
-  flex-direction: row;
-  justify-content: flex-start;
-  align-items: center;
-  text-align: left;
-  gap: 8px;
-  min-width: 0;
-  font-weight: 600;
-  border-color: var(--wow-border-soft);
-}
-
-.routine-btn-title {
-  min-width: 0;
-  color: var(--wow-text-muted);
-  overflow-wrap: anywhere;
-}
-
-/* Reads as a checkbox without relying on color. */
-.routine-btn-mark {
-  flex: 0 0 auto;
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border: 1px solid currentColor;
-  border-radius: 4px;
-  line-height: 1;
-}
-
-.routine-btn.is-pending {
-  border-color: color-mix(in srgb, var(--wow-border-soft) 85%, #2a2f3d);
-}
-
-.routine-btn.is-done {
-  border-color: color-mix(in srgb, var(--wow-gold) 64%, #3c2b10);
-  background: radial-gradient(circle at top, rgba(144, 112, 35, 0.22) 0, transparent 65%), linear-gradient(180deg, var(--wow-panel) 0%, var(--wow-panel-inner) 100%);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wow-gold) 35%, transparent);
-}
-
-.routine-btn.is-done .routine-btn-title {
-  color: color-mix(in srgb, var(--wow-gold) 45%, var(--text));
-}
-
-.routine-btn:hover,
-.routine-btn:focus-visible {
-  outline: none;
-}
-
-.routine-btn.is-pending:hover,
-.routine-btn.is-pending:focus-visible {
-  border-color: color-mix(in srgb, var(--wow-border-soft) 85%, #2a2f3d);
-}
-
-.routine-btn.is-pending:hover .routine-btn-title,
-.routine-btn.is-pending:focus-visible .routine-btn-title {
-  color: var(--wow-text-muted);
-}
-
-.routine-btn.is-done:hover .routine-btn-title,
-.routine-btn.is-done:focus-visible .routine-btn-title {
-  color: var(--text);
-}
-
 .note-description {
   white-space: pre-wrap;
   margin-bottom: 0;
@@ -510,24 +438,6 @@
   color: var(--muted);
 }
 
-.review-grid-routine::before {
-  content: "";
-  width: 12px;
-  height: 12px;
-  border: 1px solid var(--line);
-  border-radius: 3px;
-  background: transparent;
-}
-
-.review-grid-routine.is-done::before {
-  background: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 75%, var(--line));
-}
-
-.review-grid-routine {
-  cursor: pointer;
-}
-
 .metric-charts-modal {
   max-width: 640px;
 }
@@ -652,7 +562,6 @@
 .entity-detail > .modal-body > h4 + .detail-todo { margin-top: var(--space-heading); }
 .note-side [role=toolbar] { flex-direction: column; }
 .manage-btn, .note-side button, .filter-btn, .filter-menu button, .more-tabs button { min-height: var(--button-height); }
-.routine-btn:focus-visible { outline: 3px solid var(--accent-2); outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
 
 .title { font-size: 1rem; line-height: 1.5; font-weight: 650; margin-bottom: 6px; }
@@ -734,8 +643,6 @@
 :root[data-theme="light"] .is-in-progress { border-left: 3px solid var(--accent-2); background: var(--panel); box-shadow: none; }
 :root[data-theme="light"] .bar { height: 6px; border: 0; background: var(--line); }
 :root[data-theme="light"] .bar i { background: var(--accent-2); }
-:root[data-theme="light"] .routine-btn.is-pending { background: var(--panel); border-color: var(--line); }
-:root[data-theme="light"] .routine-btn.is-done { background: var(--button-bg-active); border-color: var(--accent-2); box-shadow: none; }
 :root[data-theme="light"] .metric-chart { background: var(--panel-alt); }
 
 /* Editor rules belong after the shared checklist styles to avoid reintroducing
@@ -752,6 +659,7 @@
 .entity-editor .editor-schedule > :last-child:nth-of-type(odd) { grid-column: 1 / -1; }
 .entity-editor .editor-checklist .meta { margin: 0; }
 .entity-editor .actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.entity-editor .convert-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .entity-editor .actions button { width: 100%; min-height: var(--button-height); font-size: .85rem; padding: 6px 12px; }
 .entity-editor .lifecycle-actions { padding-top: var(--space-section); border-top: 1px solid var(--line); }
 .entity-editor .copy-note .meta:empty { display: none; }
@@ -770,7 +678,7 @@
 .project-detail-toolbar .tags { min-width: 0; margin: 0; }
 .project-detail-toolbar button { flex-shrink: 0; }
 @media (max-width: 360px) {
-  .entity-editor .editor-schedule, .routine-grid { grid-template-columns: minmax(0, 1fr); }
+  .entity-editor .editor-schedule { grid-template-columns: minmax(0, 1fr); }
 }
 .entity-editor .editor-schedule .editor-place-hint { grid-column: 1 / -1; }
 .source-note { overflow-wrap: anywhere; }

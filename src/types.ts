@@ -1,4 +1,4 @@
-export type EntityType = "note" | "task" | "project" | "goal" | "routine";
+export type EntityType = "note" | "task" | "project" | "goal";
 
 export type ItemStatus =
   | "inbox"
@@ -9,7 +9,6 @@ export type ItemStatus =
   | "done"
   | "planned"
   | "active"
-  | "enabled"
   | "achieved"
   | "archived"
   // Legacy values are read only during migration; current lifecycles exclude them.
@@ -84,13 +83,9 @@ export interface Task extends BaseEntity {
   legacyPriority?: number;
 }
 
-export interface Routine extends BaseEntity {
-  goalId?: string;
-}
-
 export interface DailyCompletion {
   id: string;
-  entityType: "task" | "routine";
+  entityType: "task";
   entityId: string;
   date: string;
   completedAt: string;
@@ -136,7 +131,6 @@ export interface AppStateData {
   tasks: Task[];
   projects: Project[];
   goals: Goal[];
-  routines: Routine[];
   completions: DailyCompletion[];
   reviews: WeeklyReview[];
   logs: EventLog[];

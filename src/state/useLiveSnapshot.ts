@@ -3,7 +3,6 @@ import {
   AppStore,
   Change,
   coreStores,
-  logicalDayAt,
   openDb,
   readAppStores,
 } from "../db";
@@ -16,21 +15,20 @@ type View = {
   loaded: boolean;
   logsReady: boolean;
   reviewReady: boolean;
-  completionDay?: string;
 };
 type Refresh = { stores: AppStore[]; logKeys: string[] };
 const allStores: readonly AppStore[] = [...dataStores, "settings"];
 
 /** Keep active data and the optional history in sync without scanning history on other screens. */
-export function useLiveSnapshot(wantsLogs: boolean, wantsReview: boolean, now: number, setNow: (now: number) => void) {
+export function useLiveSnapshot(wantsLogs: boolean, wantsReview: boolean, setNow: (now: number) => void) {
   const [view, setView] = useState<View>(() => ({
     data: emptyData(), loaded: false, logsReady: false, reviewReady: false,
   }));
   const [error, setError] = useState("");
   const current = useRef(view);
   const stateRef = useRef(view.data);
-  const demand = useRef({ wantsLogs, wantsReview, now });
-  demand.current = { wantsLogs, wantsReview, now };
+  const demand = useRef({ wantsLogs, wantsReview });
+  demand.current = { wantsLogs, wantsReview };
   const queue = useRef(Promise.resolve());
   const channel = useRef<BroadcastChannel | null>(null);
 
@@ -52,10 +50,10 @@ export function useLiveSnapshot(wantsLogs: boolean, wantsReview: boolean, now: n
     return run(async () => {
       const prev = current.current;
       const full = mode === "all" || !prev.loaded;
-      const { wantsLogs, wantsReview, now } = demand.current;
+      const { wantsLogs, wantsReview } = demand.current;
       const reviewReady = wantsReview || (!full && prev.reviewReady);
       const logsReady = wantsLogs || reviewReady || (!full && prev.logsReady);
-      const stores = new Set<AppStore>(full ? [...coreStores, "completions"] :
+      const stores = new Set<AppStore>(full ? coreStores :
         typeof mode === "object" ? mode.stores : []);
       if (logsReady && (full || !prev.logsReady)) stores.add("logs");
       if (reviewReady && (full || !prev.reviewReady)) {
@@ -65,22 +63,15 @@ export function useLiveSnapshot(wantsLogs: boolean, wantsReview: boolean, now: n
       if (!logsReady) stores.delete("logs");
       if (!reviewReady) {
         stores.delete("reviews");
-        if (stores.has("settings") || prev.completionDay !== logicalDayAt(now, prev.data.settings))
-          stores.add("completions");
+        stores.delete("completions");
       }
       const logKeys = logsReady && !stores.has("logs") && typeof mode === "object" ? mode.logKeys : [];
       if (!stores.size && !logKeys.length) return;
       try {
-        const result = await readAppStores(await openDb(), [...stores], {
-          completionAt: reviewReady ? undefined : now,
-          logKeys,
-        });
+        const result = await readAppStores(await openDb(), [...stores], logKeys);
         let data = { ...(full ? emptyData() : prev.data), ...result.data };
         if (result.logChanges.length) data = applyChanges(data, result.logChanges);
-        commit({
-          data, loaded: true, logsReady, reviewReady,
-          completionDay: reviewReady ? undefined : result.completionDay ?? prev.completionDay,
-        });
+        commit({ data, loaded: true, logsReady, reviewReady });
         if (full) setError("");
       } catch (error) {
         setError(error instanceof Error
@@ -99,9 +90,7 @@ export function useLiveSnapshot(wantsLogs: boolean, wantsReview: boolean, now: n
     const visible = changes.filter((change) =>
       change.store !== "meta" &&
       (change.store !== "logs" || prev.logsReady) &&
-      (change.store !== "reviews" || prev.reviewReady) &&
-      (change.store !== "completions" || prev.reviewReady ||
-        !("row" in change) || ("date" in change.row && change.row.date === prev.completionDay)),
+      ((change.store !== "reviews" && change.store !== "completions") || prev.reviewReady),
     );
     if (visible.length) commit({ ...prev, data: applyChanges(prev.data, visible) });
     if (!changes.length) return;
@@ -145,8 +134,7 @@ export function useLiveSnapshot(wantsLogs: boolean, wantsReview: boolean, now: n
     };
     const resume = () => {
       if (document.visibilityState === "visible") {
-        demand.current.now = Date.now();
-        setNow(demand.current.now);
+        setNow(Date.now());
         void reloadAll();
       }
     };
@@ -172,10 +160,9 @@ export function useLiveSnapshot(wantsLogs: boolean, wantsReview: boolean, now: n
     };
   }, []);
 
-  const logicalDay = logicalDayAt(now, view.data.settings);
   useEffect(() => {
     if (view.loaded) void refresh("view");
-  }, [wantsLogs, wantsReview, logicalDay, view.loaded]);
+  }, [wantsLogs, wantsReview, view.loaded]);
 
   return { ...view, stateRef, error, setError, run, reloadAll, applyCommitted, notifyReplacement };
 }

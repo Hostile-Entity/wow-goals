@@ -42,7 +42,6 @@ export function GoalDetailModal({
   const linked = [
     ...app.state.projects.map((row) => ({ ...row, type: "project" as const })),
     ...app.state.tasks.map((row) => ({ ...row, type: "task" as const })),
-    ...app.state.routines.map((row) => ({ ...row, type: "routine" as const })),
   ].filter((row) => row.goalId === goal.id);
   return (
     <Dialog

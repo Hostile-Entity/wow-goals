@@ -3,14 +3,16 @@ import { logicalDayAt } from "./days";
 import { hasRetiredStatuses, mapChangedRows, migrateStatuses, normalizeArchivedStatus } from "./statuses";
 
 export const DB_NAME = "wow-goals-db";
-export const DB_VERSION = 6;
+export const DB_VERSION = 7;
+/** Data from schemas 1–6 may also have routines, which are only kept in safety copies. */
+export type LegacyData = AppStateData & { routines?: unknown[] };
+
 export const dataStores = [
   "notes",
   "topics",
   "tasks",
   "projects",
   "goals",
-  "routines",
   "completions",
   "reviews",
   "logs",
@@ -31,7 +33,6 @@ export const emptyData = (): AppStateData => ({
   tasks: [],
   projects: [],
   goals: [],
-  routines: [],
   completions: [],
   reviews: [],
   logs: [],
@@ -103,10 +104,6 @@ function migrateV1Rows(data: AppStateData, current: boolean): AppStateData {
       const nextStatus = status(old, old === "completed" ? "achieved" : "active");
       return nextStatus === row.status ? row : { ...row, status: nextStatus };
     }),
-    routines: mapChangedRows(data.routines, (row) => {
-      const nextStatus = status(row.status, "enabled");
-      return nextStatus === row.status ? row : { ...row, status: nextStatus };
-    }),
     logs: mapChangedRows(data.logs, (log) => {
       if (log.action === "project-todo") {
         try {
@@ -129,7 +126,7 @@ function migrateV1Rows(data: AppStateData, current: boolean): AppStateData {
 
 /**
  * v5 -> v6: Pinned notes become pinned Library notes and Focus tasks move to Now.
- * Never run this on schema 6 data: it would pin every Library note.
+ * Never run this on schema 6 or later data: it would pin every Library note.
  */
 export function migrateV5(data: AppStateData, now = Date.now()): AppStateData {
   const focused = new Set(data.settings.focusTaskIds);
@@ -152,9 +149,35 @@ export function migrateV5(data: AppStateData, now = Date.now()): AppStateData {
   };
 }
 
-/** Identify unlabelled v2–v6 data. Schema 4 data without retired statuses is valid as 5. */
-export function inferSchema(data: AppStateData): number {
-  if (data.topics?.length || data.notes.some((row) => Array.isArray(row.topicIds))) return DB_VERSION;
+const isRoutine = (type?: string) => type === "routine";
+
+/** Whether removing routines would lose anything. */
+export const hasRoutineData = (data: LegacyData): boolean =>
+  !!data.routines?.length ||
+  data.completions.some((row) => isRoutine(row.entityType)) ||
+  data.notes.some((row) => isRoutine(row.triagedTo));
+
+/**
+ * v6 -> v7: Remove routines, their completions and links from converted notes.
+ * Those notes stay archived with their text. Task completions and the log stay.
+ */
+export function migrateV6({ routines: _routines, ...data }: LegacyData): AppStateData {
+  return {
+    ...data,
+    notes: mapChangedRows(data.notes, (row) => {
+      if (!isRoutine(row.triagedTo)) return row;
+      const { triagedTo: _to, triagedId: _id, triagePreviousStatus: _status, ...note } = row;
+      return note;
+    }),
+    completions: data.completions.some((row) => isRoutine(row.entityType))
+      ? data.completions.filter((row) => !isRoutine(row.entityType)) : data.completions,
+  };
+}
+
+/** Identify unlabelled v2–v7 data. Schema 4 data without retired statuses is valid as 5. */
+export function inferSchema(data: LegacyData): number {
+  if (data.topics?.length || data.notes.some((row) => Array.isArray(row.topicIds)))
+    return data.routines ? 6 : DB_VERSION;
   const density: string | undefined = data.settings.listDensity;
   if (density === undefined) return 2;
   if (density !== "comfortable") return 3;
@@ -162,9 +185,9 @@ export function inferSchema(data: AppStateData): number {
 }
 
 /** Build one copy-on-write migration result, keeping the recovery data intact. */
-export function migrateLegacy(data: AppStateData, version: number, now?: number): AppStateData {
+export function migrateLegacy(data: LegacyData, version: number, now?: number): AppStateData {
   if (version >= DB_VERSION) return data;
-  return migrateV5(
+  return migrateV6(version >= 6 ? migrateV2(data) : migrateV5(
     version === 1 ? migrateV1Rows(data, true) : migrateStatuses(migrateV2(data)), now,
-  );
+  ));
 }

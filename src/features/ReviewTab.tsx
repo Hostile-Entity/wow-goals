@@ -19,11 +19,10 @@ import {
   EntityType,
   EventLog,
   Project,
-  Routine,
   Task,
   WeeklyReview,
 } from "../types";
-import { historicalRows, projectProgressByDay } from "../state/history";
+import { historicalProjects, projectProgressByDay } from "../state/history";
 import { isOpen } from "../state/lifecycle";
 import { WeeklyReviewDrafts } from "../state/useWeeklyReviewDrafts";
 import { ReviewFields, reviewFields } from "../state/weeklyReview";
@@ -39,12 +38,10 @@ interface ReviewTabProps {
   logicalDay: string;
   dayStartHour: number;
   projects: Project[];
-  routines: Routine[];
   completions: DailyCompletion[];
   reviews: WeeklyReview[];
   logs: EventLog[];
   weeklyReviewDrafts: WeeklyReviewDrafts;
-  toggleRoutineCompletionForDay(routineId: string, day: string): Promise<void>;
 }
 
 function buildTrackedStartDay(
@@ -52,7 +49,6 @@ function buildTrackedStartDay(
   completions: DailyCompletion[],
   reviews: WeeklyReview[],
   logs: EventLog[],
-  routines: Routine[],
   projects: Project[],
 ): string {
   const dayCandidates = [logicalDay];
@@ -66,9 +62,6 @@ function buildTrackedStartDay(
   }
   for (const log of logs) {
     dayCandidates.push(toDayString(log.at));
-  }
-  for (const routine of routines) {
-    dayCandidates.push(toDayString(routine.createdAt));
   }
   for (const project of projects) {
     dayCandidates.push(toDayString(project.createdAt));
@@ -87,12 +80,10 @@ export function ReviewTab({
   logicalDay,
   dayStartHour,
   projects,
-  routines,
   completions,
   reviews,
   logs,
   weeklyReviewDrafts,
-  toggleRoutineCompletionForDay,
 }: ReviewTabProps) {
   const trackedStartDay = useMemo(
     () =>
@@ -101,10 +92,9 @@ export function ReviewTab({
         completions,
         reviews,
         logs,
-        routines,
         projects,
       ),
-    [logicalDay, completions, reviews, logs, routines, projects],
+    [logicalDay, completions, reviews, logs, projects],
   );
   const firstWeekStart = startOfWeek(trackedStartDay);
   const currentWeekKey = toWeekKey(logicalDay);
@@ -121,7 +111,6 @@ export function ReviewTab({
   }, [firstWeekStart, currentWeekStart]);
 
   const [selectedWeek, setSelectedWeek] = useState(currentWeekKey);
-  const [routineError, setRoutineError] = useState("");
   const touchStartX = useRef<number | null>(null);
 
   useEffect(() => {
@@ -140,7 +129,7 @@ export function ReviewTab({
     draft?.changes?.fields ?? reviewFields(selectedReview);
   const isLocked = Boolean(selectedReview && !draft);
   const isSaving = Boolean(draft?.saving);
-  const saveError = draft?.error || routineError;
+  const saveError = draft?.error;
 
   function updateDraft(patch: Partial<ReviewFields>) {
     weeklyReviewDrafts.update(selectedWeek, selectedReview, patch);
@@ -154,7 +143,6 @@ export function ReviewTab({
     const entries = weekDays.map((day) => [day, 0] as const);
     const counts = new Map<string, number>(entries);
     for (const completion of completions) {
-      if (completion.entityType !== "task") continue;
       const day = completion.date;
       if (!counts.has(day)) continue;
       counts.set(day, (counts.get(day) ?? 0) + 1);
@@ -162,49 +150,14 @@ export function ReviewTab({
     return counts;
   }, [completions, weekDays, dayStartHour]);
 
-  const trackedRoutines = useMemo(
-    () =>
-      historicalRows(
-        routines,
-        "routine",
-        new Set([
-          ...routines
-            .filter((routine) => toDayString(routine.createdAt) <= weekDays[6])
-            .map((routine) => routine.id),
-          ...completions
-            .filter(
-              (c) => c.entityType === "routine" && weekDays.includes(c.date),
-            )
-            .map((c) => c.entityId),
-        ]),
-        logs,
-      ),
-    [routines, completions, weekDays, logs],
-  );
-
-  const routineDoneMap = useMemo(() => {
-    const map = new Map<string, Set<string>>();
-    for (const routine of trackedRoutines) {
-      map.set(routine.id, new Set());
-    }
-    for (const completion of completions) {
-      if (completion.entityType !== "routine") continue;
-      const day = completion.date;
-      if (!weekDays.includes(day)) continue;
-      map.get(completion.entityId)?.add(day);
-    }
-    return map;
-  }, [trackedRoutines, completions, weekDays, dayStartHour]);
-
   const projectProgress = useMemo(
     () => projectProgressByDay(logs, dayStartHour),
     [logs, dayStartHour],
   );
   const trackedProjects = useMemo(
     () =>
-      historicalRows(
+      historicalProjects(
         projects,
-        "project",
         new Set([
           ...projects
             .filter((project) => toDayString(project.createdAt) <= weekDays[6])
@@ -258,7 +211,6 @@ export function ReviewTab({
       weeklyReviewDrafts.begin(selectedWeek);
       return;
     }
-    setRoutineError("");
     void weeklyReviewDrafts.save(selectedWeek, selectedReview);
   }
 
@@ -405,44 +357,6 @@ export function ReviewTab({
             >
               {taskCounts.get(day) ?? 0}
             </div>
-          ))}
-
-          {trackedRoutines.map((routine) => (
-            <Fragment key={`routine-row-${routine.id}`}>
-              <div
-                key={`routine-label-${routine.id}`}
-                className="review-grid-label"
-              >
-                <span className="review-label-text" title={routine.title}>
-                  {routine.title}
-                </span>
-              </div>
-              {weekDays.map((day) => {
-                const isDone =
-                  routineDoneMap.get(routine.id)?.has(day) ?? false;
-                return (
-                  <div
-                    key={`routine-${routine.id}-${day}`}
-                    className={`review-grid-cell review-grid-routine ${isDone ? "is-done" : ""}`}
-                    aria-label={`${routine.title} ${day} ${isDone ? "done" : "not done"}`}
-                    onClick={() =>
-                      void toggleRoutineCompletionForDay(routine.id, day).catch(
-                         (error) => setRoutineError(String(error)),
-                      )
-                    }
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key !== "Enter" && e.key !== " ") return;
-                      e.preventDefault();
-                      void toggleRoutineCompletionForDay(routine.id, day).catch(
-                         (error) => setRoutineError(String(error)),
-                      );
-                    }}
-                  />
-                );
-              })}
-            </Fragment>
           ))}
 
           {trackedProjects.map((project) => (

@@ -25,17 +25,16 @@ try {
       await page.goto(new URL("icons/icon.svg", url).href);
       await page.evaluate(async ({ size, preindex }) => {
         const data = await new Promise((resolve, reject) => {
-          const open = indexedDB.open("wow-goals-db", 6);
+          const open = indexedDB.open("wow-goals-db", 7);
           open.onupgradeneeded = () => {
-            for (const name of ["notes", "topics", "tasks", "projects", "goals", "routines", "completions", "reviews", "logs", "settings", "meta"])
+            for (const name of ["notes", "topics", "tasks", "projects", "goals", "completions", "reviews", "logs", "settings", "meta"])
               open.result.createObjectStore(name, { keyPath: "id" });
             open.transaction.objectStore("settings").put({
               id: "settings", dayOffset: 0, dayStartHour: 0, soundVolume: 0, theme: "wow",
               showStatus: true, listDensity: "comfortable", focusTaskIds: [],
             });
-            open.transaction.objectStore("meta").put({ id: "status-schema", data: 6 });
+            open.transaction.objectStore("meta").put({ id: "status-schema", data: 7 });
             if (preindex) {
-              open.transaction.objectStore("completions").createIndex("by-date", "date");
               open.transaction.objectStore("reviews").createIndex("by-week", "weekKey");
             }
           };

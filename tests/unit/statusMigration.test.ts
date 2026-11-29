@@ -3,19 +3,19 @@ import { IDBObjectStore } from "fake-indexeddb";
 import { describe, expect, it, vi } from "vitest";
 import { openDatabase, readSnapshot } from "../../src/db";
 import { backupPayload, parseBackup } from "../../src/db/backup";
-import { DB_VERSION, migrateLegacy, migrateV1 } from "../../src/db/schema";
+import { DB_VERSION, LegacyData, migrateLegacy, migrateV1 } from "../../src/db/schema";
 import { migrateStatuses } from "../../src/db/statuses";
 import { AppStateData } from "../../src/types";
 import { legacyFixture } from "../fixtures/legacy";
 import { readStores } from "../fixtures/stores";
 
 function oldData() {
-  const data = migrateV1(legacyFixture() as unknown as AppStateData);
+  const data: LegacyData = migrateV1(legacyFixture() as unknown as AppStateData);
   data.notes[0].status = "reference";
   data.notes[1].triagedId = "task-a";
   data.notes[1].triagePreviousStatus = "reference";
   data.notes.push({ ...data.notes[0], id: "trashed-note", status: "discarded", triagePreviousStatus: "discarded" });
-  data.routines.push({ ...data.routines[0], id: "paused-routine", status: "paused" });
+  data.routines!.push({ ...(data.routines![0] as object), id: "paused-routine", status: "paused" });
   data.settings.focusTaskIds = ["task-a"];
   return data;
 }
@@ -28,14 +28,16 @@ const canonical = (value: AppStateData) => {
 async function seed(version = 4, schema?: number, indexed = false) {
   const name = `status-upgrade-${crypto.randomUUID()}`;
   const data = oldData();
-  if (schema === DB_VERSION) data.topics = [];
+  if (schema === DB_VERSION) {
+    data.topics = [];
+    delete data.routines;
+  }
   await new Promise<void>((resolve, reject) => {
     const request = indexedDB.open(name, version);
     request.onupgradeneeded = () => {
       for (const [name, rows] of Object.entries(data)) {
         const store = request.result.createObjectStore(name, { keyPath: "id" });
         for (const row of Array.isArray(rows) ? rows : [rows]) store.put(row);
-        if (indexed && name === "completions") store.createIndex("by-date", "date");
         if (indexed && name === "reviews") store.createIndex("by-week", "weekKey");
       }
       const meta = request.result.createObjectStore("meta", { keyPath: "id" });
@@ -67,9 +69,8 @@ describe("status schema upgrade", () => {
     expect(next.notes[2]).toMatchObject({ status: "archived", triagePreviousStatus: "archived" });
     expect(next.projects.find(row => row.id === "project-paused")?.status).toBe("archived");
     expect(next.tasks.find(row => row.id === "task-discarded")?.status).toBe("archived");
-    expect(next.routines.filter(row => row.status === "archived")).toHaveLength(2);
     expect(before.notes[1].status).toBe("processed");
-    for (const key of ["notes", "tasks", "projects", "goals", "routines"] as const) {
+    for (const key of ["notes", "tasks", "projects", "goals"] as const) {
       expect(next[key]).toHaveLength(before[key].length);
       for (const item of next[key]) {
         const original = before[key].find(row => row.id === item.id)!;
@@ -141,9 +142,8 @@ describe("status schema upgrade", () => {
     const db = await openDatabase(name);
     try {
       expect(db.version).toBe(10);
-      const tx = db.transaction(["reviews", "completions"]);
+      const tx = db.transaction("reviews");
       expect(tx.objectStore("reviews").indexNames.contains("by-week")).toBe(true);
-      expect(tx.objectStore("completions").indexNames.contains("by-date")).toBe(true);
       expect(canonical(await readSnapshot(db))).toEqual(canonical(data));
       expect((await metadata(db)).find(row => row.id === "pre-v5").data)
         .toBe("original status-upgrade snapshot");

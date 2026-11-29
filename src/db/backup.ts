@@ -2,7 +2,7 @@ import { AppStateData, EntityType } from "../types";
 import { entityStores, lifecycle } from "../state/lifecycle";
 import { isTopicColor } from "../state/topicColors";
 import { topicKey } from "../state/topicNames";
-import { dataStores, DB_VERSION, inferSchema, migrateLegacy } from "./schema";
+import { dataStores, DB_VERSION, inferSchema, LegacyData, migrateLegacy } from "./schema";
 import { legacyLifecycle, schema5Lifecycle } from "./statuses";
 
 export const backupPayload = (data: AppStateData) => ({
@@ -12,7 +12,7 @@ export const backupPayload = (data: AppStateData) => ({
   data,
 });
 /** Safety copies made before schema 6 were not labelled with their schema. */
-export const safetyCopyPayload = (data: AppStateData, schema = inferSchema(data)) => ({
+export const safetyCopyPayload = (data: LegacyData, schema = inferSchema(data)) => ({
   ...backupPayload(data),
   schemaVersion: schema,
 });
@@ -42,15 +42,17 @@ export function parseBackupJson(json: string): AppStateData {
   return migrateLegacy(data, version);
 }
 
-function validateBackup(raw: unknown): { data: AppStateData; version: number } {
+function validateBackup(raw: unknown): { data: LegacyData; version: number } {
   if (
     !object(raw) ||
     raw.app !== "wow-goals" ||
-    ![1, 2, 3, 4, 5, DB_VERSION].includes(raw.schemaVersion) ||
+    ![1, 2, 3, 4, 5, 6, DB_VERSION].includes(raw.schemaVersion) ||
     !object(raw.data)
   )
     fail("wrong app or unsupported schema");
   const data = raw.data;
+  // Migration drops routines from older backups, so they are not checked.
+  const hadRoutines = raw.schemaVersion < 7;
   for (const store of dataStores) {
     // Migration adds the empty list to older backups.
     if (store === "topics" && raw.schemaVersion < 6) continue;
@@ -90,7 +92,8 @@ function validateBackup(raw: unknown): { data: AppStateData; version: number } {
       note.triagedTo !== undefined &&
       !Object.keys(entityStores)
         .filter((type) => type !== "note")
-        .includes(note.triagedTo)
+        .includes(note.triagedTo) &&
+      !(hadRoutines && note.triagedTo === "routine")
     )
       fail("invalid conversion type");
     if (note.triagedId !== undefined && !text(note.triagedId))
@@ -143,7 +146,7 @@ function validateBackup(raw: unknown): { data: AppStateData; version: number } {
   }
   for (const item of data.completions)
     if (
-      !["task", "routine"].includes(item.entityType) ||
+      !(item.entityType === "task" || (hadRoutines && item.entityType === "routine")) ||
       !text(item.entityId) ||
       !day(item.date) ||
       !dateTime(item.completedAt)
@@ -197,7 +200,7 @@ function validateBackup(raw: unknown): { data: AppStateData; version: number } {
   if ((raw.schemaVersion === 3 && !["compact", "comfortable"].includes(s.listDensity)) ||
       (raw.schemaVersion >= 4 && s.listDensity !== "comfortable"))
     fail("invalid list density");
-  for (const group of ["tasks", "projects", "routines"])
+  for (const group of ["tasks", "projects"])
     for (const row of data[group]) {
       if (row.goalId !== undefined && !text(row.goalId))
         fail("invalid goal reference");
@@ -205,7 +208,7 @@ function validateBackup(raw: unknown): { data: AppStateData; version: number } {
         fail("invalid project reference");
     }
   // Dangling legacy references can result from permanent deletion. Preserve and report them, never erase their records.
-  return { data: data as AppStateData, version: raw.schemaVersion };
+  return { data: data as LegacyData, version: raw.schemaVersion };
 }
 
 function validateTopics(data: Record<string, any>) {
@@ -242,7 +245,7 @@ export function danglingReferences(data: AppStateData): number {
     count += note.topicIds.filter((id) => !topics.has(id)).length;
   for (const task of data.tasks)
     if (task.sourceNoteId && !notes.has(task.sourceNoteId)) count++;
-  for (const rows of [data.tasks, data.projects, data.routines])
+  for (const rows of [data.tasks, data.projects])
     for (const row of rows)
       if (row.goalId && !goals.has(row.goalId)) count++;
   for (const row of data.tasks)

@@ -7,7 +7,6 @@ import { useAction } from "../components/useAction";
 import { ItemCard } from "../components/ItemCard";
 import { ExpandableDescription } from "../components/ExpandableDescription";
 import { TaskDeadline } from "../components/TaskDeadline";
-import { TodayRoutines } from "../components/TodayRoutines";
 
 interface TasksTabProps {
   app: AppData;
@@ -103,7 +102,6 @@ export function TasksTab({ app, onCreate, onManage, filterControl }: TasksTabPro
       {action.error && <p className="action-error" role="alert">{action.error}</p>}
       {app.filters.tasks === "actionable" ? (
         <div className="task-groups">
-          <TodayRoutines app={app} />
           <section aria-labelledby="tasks-now">
             <h3 id="tasks-now">Now ({groups.now.length})</h3>
             {list(groups.now, "Nothing needs attention now.")}

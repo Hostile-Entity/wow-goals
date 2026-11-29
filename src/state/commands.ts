@@ -173,7 +173,6 @@ export function triageCommand(
           primaryMetricId: metricId,
         } };
       }
-      case "routine": return { store: "routines", row: fields };
     }
   })();
   return [
@@ -218,7 +217,6 @@ export function undoTriageCommand(
         task.projectId === destination.id || task.goalId === destination.id,
     ) ||
     records.projects.some((project) => project.goalId === destination.id) ||
-    records.routines.some((routine) => routine.goalId === destination.id) ||
     records.completions.some(
       (completion) => completion.entityId === destination.id,
     )
@@ -319,7 +317,6 @@ export function deleteEntityCommand(
   }
   unlink(records.tasks, (row) => changes.push({ store: "tasks", row }));
   unlink(records.projects, (row) => changes.push({ store: "projects", row }));
-  unlink(records.routines, (row) => changes.push({ store: "routines", row }));
   return changes;
 }
 

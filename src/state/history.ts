@@ -1,4 +1,4 @@
-import { EventLog, Project, Routine } from "../types";
+import { EventLog, Project } from "../types";
 import { toDayString } from "../db";
 
 export function projectProgressByDay(logs: EventLog[], dayStartHour: number) {
@@ -30,17 +30,16 @@ export function projectProgressByDay(logs: EventLog[], dayStartHour: number) {
   return days;
 }
 /** Include deleted items when history exists, using a stable placeholder if older logs lack a title. */
-export function historicalRows<T extends Project | Routine>(
-  items: T[],
-  type: "project" | "routine",
+export function historicalProjects(
+  items: Project[],
   ids: Set<string>,
   logs: EventLog[],
-): Array<Pick<T, "id" | "title" | "createdAt" | "status">> {
-  const rows: Array<Pick<T, "id" | "title" | "createdAt" | "status">> =
+): Array<Pick<Project, "id" | "title" | "createdAt" | "status">> {
+  const rows: Array<Pick<Project, "id" | "title" | "createdAt" | "status">> =
     items.filter((item) => ids.has(item.id));
   for (const id of ids)
     if (!rows.some((item) => item.id === id)) {
-      let title = `Deleted ${type} (${id})`;
+      let title = `Deleted project (${id})`;
       let createdAt =
         logs.find((log) => log.entityId === id)?.at ?? new Date().toISOString();
       const deletion = logs.find(

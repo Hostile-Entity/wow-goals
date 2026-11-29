@@ -5,7 +5,7 @@ import {
   MoreTab as MoreTabId,
   getStatusBucket,
 } from "../state/useAppData";
-import { EntityType, Goal, Routine } from "../types";
+import { EntityType, Goal } from "../types";
 import { isOpen } from "../state/lifecycle";
 import { ItemCard } from "../components/ItemCard";
 
@@ -19,13 +19,10 @@ interface MoreTabProps {
   onOpen(type: EntityType, id: string): void;
   moreTab: MoreTabId;
   setMoreTab(tab: MoreTabId): void;
-  filteredRoutines: AppData["filteredRoutines"];
   filteredGoals: AppData["filteredGoals"];
   showStatus: boolean;
-  goals: AppData["state"]["goals"];
   projects: AppData["state"]["projects"];
   tasks: AppData["state"]["tasks"];
-  routines: AppData["state"]["routines"];
   completions: AppData["state"]["completions"];
   reviews: AppData["state"]["reviews"];
   reviewReady: boolean;
@@ -33,13 +30,10 @@ interface MoreTabProps {
   logicalDay: AppData["logicalDay"];
   dayStartHour: AppData["dayStartHour"];
   statusLabel: AppData["statusLabel"];
-  onCreateRoutine(): void;
   onCreateGoal(): void;
   primaryMetric: AppData["primaryMetric"];
   weeklyReviewDrafts: AppData["weeklyReviewDrafts"];
-  toggleRoutineCompletionForDay(routineId: string, day: string): Promise<void>;
   renderFilterControl(key: FilterKey): ReactNode;
-  onManageRoutine(routine: Routine): void;
   onManageGoal(goal: Goal): void;
 }
 
@@ -51,13 +45,10 @@ export function MoreTab({
   onOpen,
   moreTab,
   setMoreTab,
-  filteredRoutines,
   filteredGoals,
   showStatus,
-  goals,
   projects,
   tasks,
-  routines,
   completions,
   reviews,
   reviewReady,
@@ -65,19 +56,12 @@ export function MoreTab({
   logicalDay,
   dayStartHour,
   statusLabel,
-  onCreateRoutine,
   onCreateGoal,
   primaryMetric,
   weeklyReviewDrafts,
-  toggleRoutineCompletionForDay,
   renderFilterControl,
-  onManageRoutine,
   onManageGoal,
 }: MoreTabProps) {
-  const goalById = useMemo(
-    () => new Map(goals.map((goal) => [goal.id, goal.title])),
-    [goals],
-  );
   const linkedProjectCountByGoal = useMemo(() => {
     const map = new Map<string, number>();
     for (const project of projects) {
@@ -94,22 +78,12 @@ export function MoreTab({
     }
     return map;
   }, [tasks]);
-  const linkedRoutineCountByGoal = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const routine of routines) {
-      if (!routine.goalId || !isOpen(routine)) continue;
-      map.set(routine.goalId, (map.get(routine.goalId) ?? 0) + 1);
-    }
-    return map;
-  }, [routines]);
-
   return (
     <section>
       <div className="more-tabs">
         {[
           ["review", "Review"],
           ["goals", "Goals"],
-          ["routines", "Routines"],
         ].map(([id, label]) => (
           <button
             key={id}
@@ -120,55 +94,6 @@ export function MoreTab({
           </button>
         ))}
       </div>
-      {moreTab === "routines" && (
-        <>
-          <div className="section-subhead sticky-head">
-            <button onClick={onCreateRoutine}>+ Routine</button>
-            {renderFilterControl("routines")}
-          </div>
-          <div className="cards">
-            {filteredRoutines.map((routine) => {
-              const bucket = getStatusBucket(routine);
-              const cardToneClass =
-                bucket === "in_progress"
-                  ? "is-in-progress"
-                  : bucket !== "active"
-                    ? "is-dimmed"
-                    : "";
-
-              return (
-                <ItemCard
-                  key={routine.id}
-                  type="routine"
-                  entity={routine}
-                  className={cardToneClass}
-                  actions={
-                    <button className="manage-btn" onClick={() => onManageRoutine(routine)}>Edit</button>
-                  }
-                >
-                  <div className="title entity-title">{routine.title}</div>
-                  {routine.description && <div className="entity-description">{routine.description}</div>}
-                  {(showStatus || routine.goalId) && (
-                    <div className="card-footer-left">
-                      {showStatus && (
-                        <div className="tags entity-status entity-footer-meta">
-                          {statusLabel(routine)}
-                        </div>
-                      )}
-                      {routine.goalId && (
-                        <div className="tags entity-summary entity-footer-meta">
-                          goal {goalById.get(routine.goalId) ?? "Unknown"}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </ItemCard>
-              );
-            })}
-          </div>
-        </>
-      )}
-
       {moreTab === "goals" && (
         <>
           <div className="section-subhead sticky-head">
@@ -229,8 +154,7 @@ export function MoreTab({
                     <div className="tags entity-summary entity-footer-meta">
                       open linked:{" "}
                       {linkedProjectCountByGoal.get(goal.id) ?? 0} projects,{" "}
-                      {linkedTaskCountByGoal.get(goal.id) ?? 0} tasks,{" "}
-                      {linkedRoutineCountByGoal.get(goal.id) ?? 0} routines
+                      {linkedTaskCountByGoal.get(goal.id) ?? 0} tasks
                     </div>
                   </div>
                 </ItemCard>
@@ -255,12 +179,10 @@ export function MoreTab({
                 logicalDay={logicalDay}
                 dayStartHour={dayStartHour}
                 projects={projects}
-                routines={routines}
                 completions={completions}
                 reviews={reviews}
                 logs={logs}
                 weeklyReviewDrafts={weeklyReviewDrafts}
-                toggleRoutineCompletionForDay={toggleRoutineCompletionForDay}
               />
             ) : <p className="meta" role="status">Loading review history…</p>}
           </Suspense>

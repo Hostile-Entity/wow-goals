@@ -39,7 +39,7 @@ Backups include topics and their colors, each note's topics and pin, Someday tas
 - **Order:** notes in the Inbox and Library are sorted by created date, newest first. Pinned notes stay on top, and archived notes come last. Topics are sorted by recent activity everywhere: editing a topic, or adding or changing one of its notes, moves it to the top.
 - **Choosing topics:** note editors, and **Add to topic** in the Inbox, offer the five most recently active topics on one line, shortening long names to fit. Other topics can be added by typing or choosing their name. The editor also shows any other topics the note already has. **Add to topic** in search still offers every topic.
 - **Task links:** the task editor keeps Goal and Project under **More**, which starts closed. Closing it doesn't change them.
-- **New items:** new topics, tasks, projects, goals and routines open with the cursor in the title or name.
+- **New items:** new topics, tasks, projects and goals open with the cursor in the title or name.
 - **Archived notes:** **All notes** includes notes with and without topics, and hides archived ones by default. Use its **View** filter to see Archived or All items. The choice is remembered, like in Tasks. Opening a note from search doesn't change it. Topic pages still list their own archived notes at the bottom.
 - **Topic colors:** new topics get the least used of ten colors. Use **Edit** on the topic's page to change it. Colors are saved by name, and each theme has its own shades. A topic without a saved color gets a consistent one based on its ID, so no extra upgrade is needed.
 - **Messages:** Undo and conversion messages appear at the bottom, and nothing is shown above the Inbox except errors.

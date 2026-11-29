@@ -253,7 +253,6 @@ test("planned tasks return on the custom day, and Undo after Done leaves nothing
   await page.clock.install({ time: NOW });
   await open(page, {
     tasks: [task("Dream", { status: "someday" }), task("Plan me"), task("Working", { status: "doing" })],
-    routines: [{ id: "r", title: "Stretch", description: "", createdAt: at, updatedAt: at, status: "enabled" }],
   }, { dayStartHour: 5 });
   await tab(page, "Tasks").click();
   const region = (name: string) => page.getByRole("region", { name: new RegExp(`^${name}`) });
@@ -261,9 +260,6 @@ test("planned tasks return on the custom day, and Undo after Done leaves nothing
   await expect(page.locator("#item-task-Dream")).toBeHidden();
   await page.getByText("Someday (1)", { exact: true }).click();
   await expect(page.locator("#item-task-Dream")).toBeVisible();
-  const routine = page.getByRole("button", { name: "Stretch", exact: true });
-  await routine.click();
-  await expect(routine).toHaveAttribute("aria-pressed", "true");
 
   const editor = page.getByRole("dialog", { name: "Edit task" });
   const plan = page.locator("[id='item-task-Plan me']");
@@ -279,7 +275,6 @@ test("planned tasks return on the custom day, and Undo after Done leaves nothing
   await expect(region("Next")).toContainText("Plan me");
   await page.clock.fastForward(3 * 60000);
   await expect(region("Now")).toContainText("Plan me");
-  await expect(routine).toHaveAttribute("aria-pressed", "false");
 
   const before = await find(page, "tasks", "Working");
   const completions = await records(page, "completions");
@@ -514,7 +509,6 @@ for (const theme of ["light", "wow"]) {
     await fits();
     await page.keyboard.press("Escape");
     await tab(page, "Tasks").click();
-    expect(await contrast(".routine-btn-title")).toBeGreaterThanOrEqual(4.5);
     await fits();
     const someday = page.locator(".task-someday summary");
     await someday.focus();
@@ -675,14 +669,14 @@ test("new items are ready for typing their title, and editing one doesn't open t
   await tab(page, "Projects").click();
   await create("+ Project");
   await tab(page, "More").click();
-  for (const [name, button] of [["Goals", "+ Goal"], ["Routines", "+ Routine"]]) {
-    await page.getByRole("button", { name, exact: true }).click();
-    await create(button);
-  }
+  await expect(page.locator(".more-tabs button")).toHaveText(["Review", "Goals"]);
+  await page.getByRole("button", { name: "Goals", exact: true }).click();
+  await create("+ Goal");
 
   await tab(page, "Inbox").click();
   await card(page, "n").getByRole("button", { name: "Edit", exact: true }).click();
   await expect(dialog.getByRole("button", { name: "Close" })).toBeFocused();
+  await expect(dialog.locator(".convert-actions button")).toHaveText(["Task", "Project", "Goal"]);
   // Typing continues after a title that is already filled in.
   await dialog.getByRole("textbox", { name: "Description" }).focus();
   await dialog.getByRole("button", { name: "Make task" }).click();

@@ -18,7 +18,6 @@ const typeLabel: Record<EntityType, string> = {
   task: "Task",
   project: "Project",
   goal: "Goal",
-  routine: "Routine",
 };
 
 function HighlightedText({ text, words }: { text: string; words: string[] }) {

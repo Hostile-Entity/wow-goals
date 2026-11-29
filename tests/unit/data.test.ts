@@ -344,7 +344,6 @@ describe("selected core flows", () => {
     expect(["doing", "open", "someday"].map((status) => statusLabel(status as ItemStatus)))
       .toEqual(["Now", "Next", "Someday"]);
     expect(statusLabel("reference")).toBe("Library");
-    expect(statusLabel("enabled")).toBe("On");
   });
   it("records task completion once and preserves older history", () => {
     const before = migrated();
@@ -525,7 +524,6 @@ describe("selected core flows", () => {
         (t) => t.id === "later",
       ),
     );
-    expect(filterOptions("routines")).not.toContain("done");
   });
   it("history uses net transitions and stable recorded logical days", () => {
     let state = migrated();
