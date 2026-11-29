@@ -12,12 +12,12 @@ test("capture, process and pause an inbox of about 100 notes without losing mixe
   for (let i = 0; i < 98; i++) {
     data.notes.push({
       ...data.notes[0], id: `inbox-${i}`, title: `Inbox note ${i}`,
-      updatedAt: new Date(Date.UTC(2026, 9, 2, 0, i)).toISOString(),
+      createdAt: new Date(Date.UTC(2026, 9, 2, 0, i)).toISOString(),
     });
   }
   await seedDatabase(page, data);
   await page.goto("./");
-  await expect(tab(page, "Notes")).toHaveAttribute("aria-current", "page");
+  await expect(tab(page, "Inbox")).toHaveAttribute("aria-current", "page");
   await page.getByRole("textbox", { name: "Add a note..." }).fill("Mixed notes\nCall the vendor\nSave the link");
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.getByText("Mixed notes", { exact: true })).toBeVisible();
@@ -28,7 +28,7 @@ test("capture, process and pause an inbox of about 100 notes without losing mixe
   const note = page.getByRole("dialog", { name: "Edit note" });
   const title = note.getByRole("textbox", { name: "Title" });
   await expect(title).toHaveValue("Mixed notes");
-  await note.getByRole("button", { name: "Create separate task" }).click();
+  await note.getByRole("button", { name: "Make task" }).click();
   const task = page.getByRole("dialog", { name: "Create task" });
   await task.getByRole("textbox", { name: "Title" }).fill("Call the vendor");
   await task.getByRole("button", { name: "Save", exact: true }).click();
@@ -42,21 +42,23 @@ test("capture, process and pause an inbox of about 100 notes without losing mixe
   await note.getByRole("button", { name: "Open result" }).click();
   const result = page.getByRole("dialog", { name: "Edit task" });
   await expect(result.getByRole("textbox", { name: "Title" })).toHaveValue("Inbox note 97");
-  await result.getByRole("button", { name: "Pin to Today" }).click();
-  await result.getByRole("button", { name: "Undo conversion" }).click();
-  await expect(result.getByRole("alert")).toContainText("has been used or changed");
-  await result.getByRole("button", { name: "Unpin focus" }).click();
-  await result.getByRole("button", { name: "Close", exact: true }).click();
+  await result.getByRole("combobox", { name: "List" }).selectOption("Now");
+  await result.getByRole("button", { name: "Save", exact: true }).click();
   await expect(title).toHaveValue("Inbox note 96");
   await note.getByRole("button", { name: "Undo conversion" }).click();
+  await expect(note.getByRole("alert")).toContainText("has been used or changed");
+  await note.getByRole("button", { name: "Dismiss" }).click();
+  await note.getByRole("button", { name: "Task", exact: true }).click();
+  await expect(title).toHaveValue("Inbox note 95");
+  await note.getByRole("button", { name: "Undo conversion" }).click();
   await expect(note.getByRole("button", { name: "Undo conversion" })).toHaveCount(0);
-  await expect(title).toHaveValue("Inbox note 96");
+  await expect(title).toHaveValue("Inbox note 95");
   await note.getByRole("button", { name: "Close", exact: true }).click();
   await expect(note).toHaveCount(0);
   expect((await records(page, "notes")).find(row => row.title === "Mixed notes"))
     .toMatchObject({ status: "archived", description: "Call the vendor\nSave the link" });
   expect((await records(page, "tasks")).map(row => row.title)).toContain("Call the vendor");
-  expect((await records(page, "tasks")).map(row => row.title)).not.toContain("Inbox note 97");
+  expect((await records(page, "tasks")).map(row => row.title)).not.toContain("Inbox note 96");
 });
 
 test("a stale disposition stays on the note and the final successful disposition closes triage", async ({ page, context }) => {
@@ -84,50 +86,6 @@ test("a stale disposition stays on the note and the final successful disposition
   await expect(note).toHaveCount(0);
   await expect(review).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Weekly Review" })).toBeVisible();
-});
-
-test("Today puts deadlines first and opens both task statuses without changing the saved view", async ({ page }) => {
-  const data = legacyFixture();
-  data.tasks.push({ ...data.tasks[1], id: "future", title: "Future work", lastPostponedAt: "2026-12-01" });
-  await page.clock.setFixedTime(new Date("2026-11-18T12:00:00Z"));
-  await seedDatabase(page, data, { tasks: "archived" });
-  await page.goto("./");
-  await tab(page, "Today").click();
-  expect(await page.locator(".today-tab h3").allTextContents()).toEqual(["Due tasks", "Focus 3"]);
-  const due = page.locator(".today-task-card").filter({ hasText: "Overdue task" });
-  const replan = due.getByRole("button", { name: "Replan", exact: true });
-  await replan.click();
-  await expect(replan).toHaveAttribute("aria-expanded", "true");
-  const panel = due.locator("..").getByRole("region", { name: "Replan Overdue task" });
-  await expect(panel).toContainText("Planning changes the work date, not the deadline.");
-  await panel.getByRole("button", { name: "Next week" }).click();
-  await expect(replan).toHaveAttribute("aria-expanded", "false");
-  await expect(due).toContainText("Overdue by");
-  await page.getByRole("combobox", { name: "Choose focus task" }).selectOption("task-b");
-  await page.getByRole("button", { name: "Pin", exact: true }).click();
-  await expect(page.locator(".today-first-focus")).toContainText("task-b");
-  await expect(page.getByRole("button", { name: "Future work", exact: true })).toHaveCount(0);
-  const openTasks = page.getByRole("button", { name: "Open tasks", exact: true });
-  await openTasks.press("Enter");
-  const taskView = page.getByRole("button", { name: "View: Open tasks", exact: true });
-  await taskView.click();
-  await expect(page.locator(".filter-menu").getByRole("button")).toHaveText([
-    "To do", "Active", "Completed", "Archived", "All items",
-  ]);
-  await taskView.click();
-  await expect(page.locator(".task-list article")).toHaveCount(3);
-  await expect(page.locator("#item-task-future")).toContainText("Planned for 2026-12-02");
-  const title = page.locator("#item-task-task-a");
-  await title.getByRole("button", { name: "Edit" }).click();
-  const editor = page.getByRole("dialog", { name: "Edit task" });
-  await editor.getByRole("button", { name: "Mark Active" }).click();
-  await editor.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(title).toBeVisible();
-  await expect(title).toContainText("Active");
-  await expect(title).toContainText("Planned for 2026-11-25");
-  await tab(page, "Today").click();
-  await tab(page, "Tasks").click();
-  await expect(page.getByRole("button", { name: "View: Archived" })).toBeVisible();
 });
 
 test("weekly review and Projects show one linked task, advance after completion and ignore local checklists", async ({ page }) => {
@@ -165,16 +123,7 @@ for (const theme of ["light", "wow"]) {
     await page.clock.setFixedTime(new Date("2026-11-18T12:00:00Z"));
     await seedDatabase(page, data);
     await page.goto("./");
-    await tab(page, "Today").click();
-    const due = page.locator(".today-task-card").filter({ hasText: "Overdue task" });
-    const title = due.getByRole("button", { name: "Overdue task", exact: true });
-    await expect(title).toHaveCSS("box-shadow", "none");
-    await expect(title).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-    await expect(due.locator(".task-deadline-due")).toHaveText(/Overdue by/);
-    await title.press("Enter");
-    await expect(page.getByRole("dialog", { name: "Edit task" })).toBeVisible();
-    await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Open tasks", exact: true }).click();
+    await tab(page, "Tasks").press("Enter");
     await page.getByRole("button", { name: "+ Task", exact: true }).press("Enter");
     const editor = page.getByRole("dialog", { name: "Create task" });
     await editor.getByRole("textbox", { name: "Title" }).fill("Optional follow-up");

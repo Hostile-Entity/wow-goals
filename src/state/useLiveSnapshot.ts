@@ -21,7 +21,7 @@ type View = {
 type Refresh = { stores: AppStore[]; logKeys: string[] };
 const allStores: readonly AppStore[] = [...dataStores, "settings"];
 
-/** Keep active data and the optional history in sync without scanning history on Today. */
+/** Keep active data and the optional history in sync without scanning history on other screens. */
 export function useLiveSnapshot(wantsLogs: boolean, wantsReview: boolean, now: number, setNow: (now: number) => void) {
   const [view, setView] = useState<View>(() => ({
     data: emptyData(), loaded: false, logsReady: false, reviewReady: false,

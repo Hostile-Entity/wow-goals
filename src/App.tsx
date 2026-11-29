@@ -1,6 +1,4 @@
 import {
-  FormEvent,
-  PointerEvent,
   useEffect,
   useMemo,
   useRef,
@@ -13,16 +11,20 @@ import { EntityEditorModal } from "./components/EntityEditorModal";
 import { FilterControl } from "./components/FilterControl";
 import { SettingsModal } from "./components/SettingsModal";
 import { TopBar } from "./components/TopBar";
+import { NoteComposer } from "./components/NoteComposer";
+import { UndoNotice } from "./components/UndoNotice";
 import { ProjectDetailModal } from "./components/ProjectDetailModal";
 import { GoalDetailModal } from "./components/GoalDetailModal";
 import { EntityType, Note } from "./types";
+import { LibraryTab } from "./features/LibraryTab";
 import { MoreTab } from "./features/MoreTab";
 import { NotesTab } from "./features/NotesTab";
 import { ProjectsTab } from "./features/ProjectsTab";
 import { SearchTab } from "./features/SearchTab";
-import { buildSearchResults, SearchResultItem } from "./state/search";
+import { SearchResultItem, searchScope } from "./state/search";
+import { NoteDraft } from "./state/topics";
+import { useSearch } from "./state/useSearch";
 import { TasksTab } from "./features/TasksTab";
-import { TodayTab } from "./features/TodayTab";
 import { FilterKey, useAppData } from "./state/useAppData";
 import "./styles/layout.css";
 import "./styles/components.css";
@@ -41,15 +43,19 @@ type ConversionResult = { type: Exclude<EntityType, "note">; id: string; noteId:
 function App() {
   const [editor, setEditor] = useState<EditorTarget>(null);
   const [lastConversion, setLastConversion] = useState<ConversionResult | null>(null);
-  const [isSearchMode, setIsSearchMode] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("");
   const [scrollTargetId, setScrollTargetId] = useState<string | null>(null);
-  const [isAddingNote, setIsAddingNote] = useState(false);
   const [isLogView, setIsLogView] = useState(
     () => typeof window !== "undefined" && window.location.hash === "#/logs",
   );
   const app = useAppData(isLogView);
+  const { tab, moreTab, libraryView, libraryTopicId } = app;
+  const topicName = libraryTopicId && app.topicById.get(libraryTopicId)?.name;
+  const screen = useMemo(
+    () => searchScope({ tab, moreTab, libraryView, topicName }),
+    [tab, moreTab, libraryView, topicName],
+  );
+  const search = useSearch(app.state, screen);
+  const isSearchMode = search.isOpen;
   function editNote(id: string) {
     setEditor({ mode: "edit", type: "note", id });
   }
@@ -69,6 +75,7 @@ function App() {
   }
   const viewingResult = !!lastConversion && editor?.type === lastConversion.type && editor.id === lastConversion.id;
   const reviewing = app.tab === "more" && app.moreTab === "review";
+  const home = reviewing ? "Review" : app.tab === "library" ? "Library" : "Inbox";
   const conversion: ConversionContext | undefined = lastConversion ? {
     open: viewingResult ? undefined : () => setEditor({
       mode: "edit",
@@ -81,22 +88,18 @@ function App() {
       setLastConversion(null);
       if (viewingResult) {
         setEditor(null);
-        if (!reviewing) {
-          app.setTab("notes");
-          app.selectFilter("notes", "inbox");
-        }
+        if (home === "Inbox") app.showNote({ status: "inbox" });
       }
     },
-    backLabel: reviewing ? "Back to Review" : undefined,
+    backLabel: `Back to ${home}`,
     undo: async () => {
       await app.undoTriage(lastConversion.noteId);
       setLastConversion(null);
-      if (viewingResult) {
-        closeEditor();
-        if (!reviewing) app.setTab("notes");
-      }
+      if (viewingResult) closeEditor();
     },
   } : undefined;
+  const showConversion = !!conversion && !editor && !isSearchMode;
+  const hasNotice = showConversion || !!app.undoAction;
   const searchInputRef = useRef<HTMLInputElement>(null);
   const logScrollRef = useRef<HTMLDivElement>(null);
   function openEntity(type: EntityType, id: string) {
@@ -139,11 +142,6 @@ function App() {
     if (editor?.mode === "edit" && app.loaded && !selectedEntity)
       closeEditor();
   }, [selectedEntity, editor, app.loaded]);
-  const { notes, tasks, projects, goals, routines } = app.state;
-  const searchResults = useMemo(
-    () => buildSearchResults({ notes, tasks, projects, goals, routines }, debouncedSearchQuery),
-    [notes, tasks, projects, goals, routines, debouncedSearchQuery],
-  );
   const logRowVirtualizer = useVirtualizer({
     count: app.state.logs.length,
     getScrollElement: () => logScrollRef.current,
@@ -170,17 +168,6 @@ function App() {
 
     return () => window.clearTimeout(timer);
   }, [isSearchMode]);
-
-  useEffect(() => {
-    if (!isSearchMode) {
-      setDebouncedSearchQuery("");
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      setDebouncedSearchQuery(searchQuery);
-    }, 120);
-    return () => window.clearTimeout(timer);
-  }, [isSearchMode, searchQuery]);
 
   useEffect(() => {
     if (!scrollTargetId || isSearchMode) return;
@@ -218,7 +205,8 @@ function App() {
     isSearchMode,
     app.tab,
     app.moreTab,
-    app.filteredNotes,
+    app.inboxNotes,
+    app.libraryNotes,
     app.filteredTasks,
     app.filteredProjects,
     app.filteredGoals,
@@ -242,44 +230,13 @@ function App() {
     );
   }
 
-  async function handleAddNoteSubmit(
-    e: FormEvent<HTMLFormElement>,
-  ): Promise<void> {
-    e.preventDefault();
-    if (isAddingNote) return;
-    setIsAddingNote(true);
-    try {
-      await app.addNote();
-    } catch {
-      /* The state hook displays a retryable error and retains the draft. */
-    } finally {
-      setIsAddingNote(false);
-    }
-  }
-
-  function handleAddNotePointerDown(e: PointerEvent<HTMLButtonElement>): void {
-    e.preventDefault();
-    if (isAddingNote) return;
-    e.currentTarget.form?.requestSubmit();
-  }
-
-  function handleOpenSearch(): void {
-    app.setOpenFilterMenu(null);
-    setSearchQuery("");
-    setIsSearchMode(true);
-  }
-
-  function handleCloseSearch(): void {
-    setIsSearchMode(false);
-  }
-
   function handleSearchSelect(result: SearchResultItem): void {
-    setIsSearchMode(false);
+    search.close();
     setScrollTargetId(`item-${result.type}-${result.id}`);
 
     if (result.type === "note") {
-      app.setTab("notes");
-      app.revealFilter("notes");
+      const note = app.state.notes.find((row) => row.id === result.id);
+      if (note) app.showNote(note);
       return;
     }
     if (result.type === "task") {
@@ -409,18 +366,9 @@ function App() {
     await app.createRoutine(input);
   }
 
-  async function handleSaveNote(
-    input: { title: string; description: string },
-    revision?: string,
-  ): Promise<void> {
-    if (editor?.mode === "edit" && editor.id) {
-      await app.updateEntity(
-        "note",
-        editor.id,
-        (n) => ({ ...n, title: input.title, description: input.description }),
-        revision,
-      );
-    }
+  async function handleSaveNote(input: NoteDraft, revision?: string) {
+    if (editor?.mode === "edit" && editor.id)
+      return app.saveNote(editor.id, input, revision);
   }
 
   if (!app.loaded)
@@ -488,22 +436,23 @@ function App() {
 
   return (
     <div
-      className={`app ${app.tab === "notes" && !isSearchMode ? "notes-mode" : ""} ${app.tab === "notes" && app.isKeyboardVisible ? "keyboard-open" : ""} ${isSearchMode ? "search-mode" : ""}`}
+      className={`app ${app.canCapture && !isSearchMode ? "notes-mode" : ""} ${app.canCapture && app.isKeyboardVisible ? "keyboard-open" : ""} ${isSearchMode ? "search-mode" : ""} ${hasNotice ? "has-notice" : ""}`}
     >
       {isSearchMode ? (
         <SearchTab
-          query={searchQuery}
-          results={searchResults}
+          app={app}
+          search={search}
           inputRef={searchInputRef}
-          onQueryChange={setSearchQuery}
-          onBack={handleCloseSearch}
           onSelect={handleSearchSelect}
         />
       ) : (
         <>
           <TopBar
             logicalDay={app.logicalDay}
-            onOpenSearch={handleOpenSearch}
+            onOpenSearch={() => {
+              app.setOpenFilterMenu(null);
+              search.open();
+            }}
             onOpenSettings={() => app.setShowSettingsPopup(true)}
           />
 
@@ -514,50 +463,32 @@ function App() {
                 <button onClick={() => app.setError("")}>Dismiss</button>
               </div>
             )}
-            {!editor && <ConversionNotice context={conversion} />}
             {app.tab === "notes" && (
-              <section>
-                <div className="section-head sticky-head">
-                  <h2>Capture &amp; Triage</h2>
-                  {renderFilterControl("notes")}
-                </div>
-                <NotesTab
-                  filteredNotes={app.filteredNotes}
-                  showStatus={app.showStatus}
-                  statusLabel={app.statusLabel}
-                  ensureVisibleItemId={scrollTargetId}
-                  onManage={(note) => editNote(note.id)}
-                />
-              </section>
+              <NotesTab
+                app={app}
+                ensureVisibleItemId={scrollTargetId}
+                onManage={(note) => editNote(note.id)}
+              />
+            )}
+
+            {app.tab === "library" && (
+              <LibraryTab
+                app={app}
+                filterControl={renderFilterControl("library")}
+                ensureVisibleItemId={scrollTargetId}
+                onManage={(note) => editNote(note.id)}
+              />
             )}
 
             {app.tab === "tasks" && (
-              <section>
-                <div className="section-head sticky-head">
-                  <button
-                    onClick={() => setEditor({ mode: "create", type: "task" })}
-                  >
-                    + Task
-                  </button>
-                  {renderFilterControl("tasks")}
-                </div>
-                <TasksTab
-                  filteredTasks={app.filteredTasks}
-                  goals={app.state.goals}
-                  projects={app.state.projects}
-                  logicalDay={app.logicalDay}
-                  showStatus={app.showStatus}
-                  statusLabel={app.statusLabel}
-                  onManage={(task) =>
-                    setEditor({ mode: "edit", type: "task", id: task.id })
-                  }
-                  onComplete={app.completeTask}
-                />
-              </section>
-            )}
-
-            {app.tab === "today" && (
-              <TodayTab app={app} openTask={(id) => openEntity("task", id)} />
+              <TasksTab
+                app={app}
+                filterControl={renderFilterControl("tasks")}
+                onCreate={() => setEditor({ mode: "create", type: "task" })}
+                onManage={(task) =>
+                  setEditor({ mode: "edit", type: "task", id: task.id })
+                }
+              />
             )}
 
             {app.tab === "more" && (
@@ -631,35 +562,12 @@ function App() {
         </>
       )}
 
-      {app.tab === "notes" && !isSearchMode && (
-        <form
-          ref={app.noteComposerRef}
-          onSubmit={handleAddNoteSubmit}
-          className="notes-composer"
-        >
-          <div className="row">
-            <textarea
-              ref={app.noteTextareaRef}
-              value={app.noteInput}
-              onChange={(e) => app.setNoteInput(e.target.value)}
-              placeholder="Add a note..."
-              aria-label="Add a note..."
-              rows={1}
-            />
-            <button
-              className="button-primary add-note-btn"
-              type="button"
-              onPointerDown={handleAddNotePointerDown}
-              onClick={(event) => {
-                if (event.detail === 0 && !isAddingNote)
-                  event.currentTarget.form?.requestSubmit();
-              }}
-              disabled={isAddingNote}
-            >
-              {isAddingNote ? "Adding..." : "Add"}
-            </button>
-          </div>
-        </form>
+      {app.canCapture && !isSearchMode && <NoteComposer app={app} />}
+      {hasNotice && (
+        <div className="bottom-notices">
+          {showConversion && <ConversionNotice context={conversion} />}
+          <UndoNotice app={app} />
+        </div>
       )}
 
       {app.showSettingsPopup && (
@@ -725,7 +633,6 @@ function App() {
           conversion={viewingResult || (selectedNote && !selectedNote.triagedTo) ? conversion : undefined}
           onConverted={handleConverted}
           onInboxResolved={advanceInbox}
-          onCreateSeparateTask={(id) => setEditor({ mode: "create", type: "task", returnToNote: id })}
           mode={editor.mode}
           type={editor.type}
           entity={

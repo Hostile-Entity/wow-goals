@@ -1,7 +1,7 @@
-import { BaseEntity, DailyCompletion, EntityType, ItemStatus, Routine, Task } from "../types";
+import { BaseEntity, DailyCompletion, EntityType, ItemStatus, Note, Routine, Task } from "../types";
 
-export type FilterKey = "notes" | "tasks" | "projects" | "routines" | "goals";
-// "actionable" groups open work for Today and its shortcut, not the Tasks menu.
+export type FilterKey = "library" | "tasks" | "projects" | "routines" | "goals";
+// "actionable" is the Open view of Tasks: Now, Next and Someday.
 export type StatusFilter = "all" | "actionable" | "completed-today" | ItemStatus;
 export const entityStores = {
   note: "notes",
@@ -12,7 +12,7 @@ export const entityStores = {
 } as const;
 export const lifecycle: Record<EntityType, ItemStatus[]> = {
   note: ["inbox", "reference", "archived"],
-  task: ["open", "doing", "done", "archived"],
+  task: ["doing", "open", "someday", "done", "archived"],
   project: ["planned", "active", "done", "archived"],
   goal: ["active", "achieved", "archived"],
   routine: ["enabled", "archived"],
@@ -25,16 +25,18 @@ export const initialStatus: Record<EntityType, ItemStatus> = {
   routine: "enabled",
 };
 export const defaultFilters: Record<FilterKey, StatusFilter> = {
-  notes: "inbox",
-  tasks: "open",
+  library: "reference",
+  tasks: "actionable",
   projects: "planned",
   routines: "enabled",
   goals: "active",
 };
 export function filterOptions(key: FilterKey): StatusFilter[] {
+  if (key === "library") return ["reference", "archived", "all"];
   const type = (Object.keys(entityStores) as EntityType[]).find(
     (type) => entityStores[type] === key,
   )!;
+  if (type === "task") return ["actionable", "done", "archived", "all"];
   return type === "routine"
     ? ["enabled", "completed-today", "archived", "all"]
     : [...lifecycle[type], "all"];
@@ -51,8 +53,8 @@ export function savedStatusFilter(key: FilterKey, value: unknown): StatusFilter 
 
 export function statusLabel(status: ItemStatus): string {
   const labels: Record<ItemStatus, string> = {
-    inbox: "Inbox", reference: "Pinned", processed: "Archived",
-    open: "To do", doing: "Active", done: "Completed",
+    inbox: "Inbox", reference: "Library", processed: "Archived",
+    open: "Next", doing: "Now", someday: "Someday", done: "Completed",
     planned: "Planned", active: "Active", paused: "Archived",
     enabled: "On", achieved: "Completed", archived: "Archived", discarded: "Archived",
   };
@@ -62,12 +64,13 @@ export function statusLabel(status: ItemStatus): string {
 export function filterLabel(key: FilterKey, value: StatusFilter): string {
   if (value === "all") return "All items";
   if (value === "completed-today") return "Completed";
+  if (key === "library" && value === "reference") return "Active";
   return value === "actionable"
-    ? key === "tasks" ? "Open tasks" : statusLabel(defaultFilters[key] as ItemStatus)
+    ? key === "tasks" ? "Open" : statusLabel(defaultFilters[key] as ItemStatus)
     : statusLabel(value);
 }
 export function isOpen(item: Pick<BaseEntity, "status">): boolean {
-  return ["inbox", "reference", "open", "doing", "planned", "active", "enabled"].includes(
+  return ["inbox", "reference", "open", "doing", "someday", "planned", "active", "enabled"].includes(
     item.status,
   );
 }
@@ -83,9 +86,19 @@ export function getStatusBucket(
   if (["archived", "discarded", "processed", "paused"].includes(item.status)) return "inactive";
   if (["done", "achieved"].includes(item.status))
     return "completed";
-  if (["doing", "active", "reference"].includes(item.status)) return "in_progress";
+  if (["doing", "active"].includes(item.status)) return "in_progress";
   return "active";
 }
+const isPinned = (note: Note) => note.pinned && note.status !== "inbox";
+
+const newestFirst = <T extends { id: string; createdAt: string }>(a: T, b: T) =>
+  b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id);
+
+/** Pinned notes, then the newest, with archived notes last. Editing a note doesn't move it. */
+export const sortNotes = (notes: Note[]): Note[] => [...notes].sort((a, b) =>
+  Number(a.status === "archived") - Number(b.status === "archived") ||
+  Number(isPinned(b)) - Number(isPinned(a)) || newestFirst(a, b));
+
 export function sortItems<T extends BaseEntity>(
   items: T[],
   filter: StatusFilter,
@@ -101,7 +114,6 @@ export function sortItems<T extends BaseEntity>(
     .filter((item) => matchesFilter(item, filter))
     .sort(
       (a, b) =>
-        Number(b.status === "reference") - Number(a.status === "reference") ||
         rank[getStatusBucket(a)] - rank[getStatusBucket(b)] ||
         b.updatedAt.localeCompare(a.updatedAt),
     );
@@ -134,6 +146,7 @@ export const taskPriorities = [
   { value: 4, label: "Optional", tone: "optional" },
 ] as const;
 
+/** Pass tasks in Now, Next, Someday order. */
 export function nextTasksByProject(sortedOpenTasks: Task[]) {
   const next = new Map<string, Task>();
   for (const task of sortedOpenTasks)
@@ -171,7 +184,6 @@ export function statusActionLabel(type: EntityType, current: ItemStatus, target:
   if (current === "archived") return `Unarchive to ${statusLabel(target)}`;
   if (target === "done" || target === "achieved") return `Complete ${type}`;
   if (current === "done" || current === "achieved") return `Reopen as ${statusLabel(target)}`;
-  if (target === "reference") return "Pin";
-  if (target === "inbox") return "Move to Inbox";
+  if (type === "task") return `Move to ${statusLabel(target)}`;
   return `Mark ${statusLabel(target)}`;
 }

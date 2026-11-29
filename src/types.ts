@@ -5,6 +5,7 @@ export type ItemStatus =
   | "reference"
   | "open"
   | "doing"
+  | "someday"
   | "done"
   | "planned"
   | "active"
@@ -25,7 +26,25 @@ export interface BaseEntity {
   status: ItemStatus;
 }
 
+export type TopicColor =
+  | "blue" | "orange" | "green" | "purple" | "red"
+  | "teal" | "yellow" | "pink" | "brown" | "gray";
+
+/** A flat label for notes. Projects are separate. */
+export interface Topic {
+  id: string;
+  name: string;
+  /** Missing on topics saved before colors existed. */
+  color?: TopicColor;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Note extends BaseEntity {
+  /** No duplicates. Order has no meaning. */
+  topicIds: string[];
+  /** Independent of status: an archived note remembers its pin. */
+  pinned: boolean;
   triagedTo?: EntityType;
   triagedId?: string;
   triagePreviousStatus?: ItemStatus;
@@ -58,7 +77,10 @@ export interface Task extends BaseEntity {
   priority: number;
   postponedCount: number;
   lastPostponedAt?: string;
+  /** Planned work date, independent of the deadline. */
   scheduledFor?: string;
+  /** The note this task was made from. The note may since have been deleted. */
+  sourceNoteId?: string;
   legacyPriority?: number;
 }
 
@@ -103,12 +125,14 @@ export interface AppSettings {
   showStatus: boolean;
   theme: "light" | "wow";
   listDensity: "comfortable";
+  /** Unused since schema 6, and always empty after that upgrade. */
   focusTaskIds: string[];
   lastBackupAt?: string;
 }
 
 export interface AppStateData {
   notes: Note[];
+  topics: Topic[];
   tasks: Task[];
   projects: Project[];
   goals: Goal[];

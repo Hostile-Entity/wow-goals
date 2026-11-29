@@ -194,6 +194,50 @@ h3 {
   bottom: env(safe-area-inset-bottom);
 }
 
+/* Fixed above the tabs (and the note box), and always within reach. */
+.bottom-notices {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--tabs-height) + env(safe-area-inset-bottom) + var(--notice-offset, 0px) + 8px);
+  transform: translateX(-50%);
+  width: min(720px, calc(100% - 20px));
+  display: grid;
+  gap: var(--space-list);
+  z-index: 13;
+}
+
+.bottom-notices > section {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-heading) 10px;
+  padding: 8px var(--space-card-inline);
+  border: 1px solid var(--wow-border);
+  border-radius: var(--radius);
+  color: var(--text);
+  background: var(--panel);
+  box-shadow: var(--wow-shadow-strong);
+}
+
+.bottom-notices button { padding-inline: 7px; font-size: .8rem; }
+
+.bottom-notices p {
+  flex: 1 1 160px;
+  min-width: 0;
+  margin: 0;
+  font-size: .85rem;
+  overflow-wrap: anywhere;
+}
+
+.bottom-notices .action-error { flex-basis: 100%; }
+.undo-notice .undo-btn { color: var(--accent-2); border-color: var(--wow-border); font-weight: 700; }
+.app.notes-mode { --notice-offset: var(--notes-composer-live-height); }
+.app.notes-mode.keyboard-open { --notice-offset: calc(var(--notes-composer-live-height) - var(--tabs-height)); }
+.app.search-mode .bottom-notices { bottom: calc(env(safe-area-inset-bottom) + 8px); }
+/* Let the last item scroll clear of the notices. */
+.app.has-notice .main::after { content: ""; display: block; height: 120px; }
+
 .notes-composer .row {
   margin-bottom: 0;
   align-items: end;
@@ -243,9 +287,15 @@ h3 { font-size: 1rem; margin: var(--space-section) 0 var(--space-heading); }
   :root[data-theme="light"] .tabs { border-top: 0; border-right: 1px solid var(--line); padding: 100px 14px 20px; }
   .notes-composer { width: min(1020px, calc(100% - 180px)); left: calc(50% + 90px); bottom: 0; padding: 16px 36px; }
   .app.notes-mode .main { padding-bottom: calc(var(--notes-composer-live-height) + 24px); }
+  .bottom-notices { left: calc(50% + 90px); width: min(720px, calc(100% - 220px)); bottom: calc(var(--notice-offset, 0px) + 12px); }
+  .app.notes-mode.keyboard-open { --notice-offset: var(--notes-composer-live-height); }
+  .app.search-mode .bottom-notices { left: 50%; }
   .app.search-mode { padding-left: 0; }
 }
 @media (max-width: 420px) {
   .main { padding-left: 14px; padding-right: 14px; }
   .sticky-head { margin-left: -14px; margin-right: -14px; padding-left: 14px; padding-right: 14px; }
 }
+/* Long topic names wrap instead of pushing the buttons off the screen. */
+.sticky-head > button { flex-shrink: 0; }
+.library-head > h2 { flex: 1; min-width: 0; overflow-wrap: anywhere; }

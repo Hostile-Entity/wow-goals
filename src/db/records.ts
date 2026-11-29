@@ -6,7 +6,7 @@ export type StoreMap = {
   [K in DataStore]: AppStateData[K][number];
 } & {
   settings: AppStateData["settings"];
-  meta: { id: string; data?: unknown; at?: string };
+  meta: { id: string; data?: unknown; at?: string; schema?: number };
 };
 export type StoreName = keyof StoreMap;
 

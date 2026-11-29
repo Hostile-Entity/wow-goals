@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useId, useRef } from "react";
+import { ReactNode, RefObject, useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 
 export function Dialog({
@@ -9,6 +9,7 @@ export function Dialog({
   busy = false,
   className = "",
   footer,
+  initialFocus,
 }: {
   title: string;
   children: ReactNode;
@@ -17,6 +18,8 @@ export function Dialog({
   busy?: boolean;
   className?: string;
   footer?: ReactNode;
+  /** The field to start typing in. Otherwise, focus starts on Close. */
+  initialFocus?: RefObject<HTMLInputElement>;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -49,6 +52,10 @@ export function Dialog({
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     ref.current?.showModal();
+    // React's autoFocus runs before the dialog opens, and opening it moves focus.
+    const field = initialFocus?.current;
+    field?.focus();
+    field?.setSelectionRange(field.value.length, field.value.length);
     return () => {
       ref.current?.close();
       if (previous?.isConnected) previous.focus();

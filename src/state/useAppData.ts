@@ -15,7 +15,7 @@ import {
   toDayString,
   uid,
 } from "../db";
-import { backupPayload, danglingReferences, parseBackupJson } from "../db/backup";
+import { backupPayload, danglingReferences, parseBackupJson, safetyCopyPayload } from "../db/backup";
 import { dataStores, defaultSettings } from "../db/schema";
 import {
   AppSettings,
@@ -29,6 +29,7 @@ import {
   Project,
   Routine,
   Task,
+  TopicColor,
   WeeklyReview,
 } from "../types";
 import {
@@ -54,6 +55,7 @@ import {
   isUnfinished,
   nextTasksByProject,
   sortItems,
+  sortNotes,
   sortTasks,
   sortRoutines,
   completionsForDay,
@@ -62,6 +64,26 @@ import {
   statusLabel,
 } from "./lifecycle";
 import { projectTodos } from "./projectTodos";
+import { groupTasks } from "./taskGroups";
+import {
+  addNotesToTopicCommand,
+  archivedTopicNotes,
+  createTopicCommand,
+  deleteTopicCommand,
+  libraryNotes,
+  LibraryView,
+  NoteDraft,
+  RECENT_TOPICS,
+  recentTopics,
+  resolveNoteTopics,
+  sortedStatus,
+  updateTopicCommand,
+  unarchivedStatus,
+  viewTopicId,
+} from "./topics";
+import { captureUndo, UndoAction, undoActionCommand } from "./undo";
+import { useNoteDrafts } from "./useNoteDrafts";
+import { useOpenNotes } from "./useOpenNotes";
 import { useDeviceUI } from "./useDeviceUI";
 import { usePwa } from "./usePwa";
 import { applyTheme } from "./theme";
@@ -71,7 +93,7 @@ import { ReviewFields, WeeklyReviewConflict, weeklyReviewCommand } from "./weekl
 
 export { getStatusBucket };
 export type { FilterKey, StatusFilter };
-export type Tab = "notes" | "tasks" | "today" | "projects" | "more";
+export type Tab = "notes" | "library" | "tasks" | "projects" | "more";
 export type MoreTab = "routines" | "goals" | "review";
 export type TaskDraft = {
   title: string;
@@ -81,6 +103,9 @@ export type TaskDraft = {
   priority?: number;
   goalId?: string;
   projectId?: string;
+  sourceNoteId?: string;
+  /** Now, Next or Someday. */
+  status?: ItemStatus;
 };
 export type ProjectDraft = {
   title: string;
@@ -139,6 +164,12 @@ function savedFilters(): Record<FilterKey, StatusFilter> {
     return { ...defaultFilters };
   }
 }
+function assertRevision(row: BaseEntity, expectedUpdatedAt?: string) {
+  if (expectedUpdatedAt && row.updatedAt !== expectedUpdatedAt)
+    throw new Error(
+      "This item changed in another view. Your draft was kept; copy your edits, then close and reopen the item before saving.",
+    );
+}
 function download(value: unknown, name: string) {
   const url = URL.createObjectURL(
     new Blob([JSON.stringify(value, null, 2)], { type: "application/json" }),
@@ -159,13 +190,9 @@ export function useAppData(wantsLogs = false) {
   const [openFilterMenu, setOpenFilterMenu] = useState<FilterKey | null>(null);
   const [showSettingsPopup, setShowSettingsPopup] = useState(false);
   const [showDebugTools, setShowDebugTools] = useState(false);
-  const [noteInput, setNoteInput] = useState(() => {
-    try {
-      return sessionStorage.getItem("wowgoals-note-draft") ?? "";
-    } catch {
-      return "";
-    }
-  });
+  const [savedLibraryView, setLibraryView] = useState<LibraryView>("topics");
+  const [undoAction, setUndoAction] = useState<UndoAction | null>(null);
+  const { openNotes, setNoteOpen } = useOpenNotes();
   const [now, setNow] = useState(Date.now);
   const noteTextareaRef = useRef<HTMLTextAreaElement>(null);
   const noteComposerRef = useRef<HTMLFormElement>(null);
@@ -173,6 +200,18 @@ export function useAppData(wantsLogs = false) {
     data: state, stateRef, loaded, error, setError, reloadAll, run, applyCommitted,
     notifyReplacement, logsReady, reviewReady,
   } = useLiveSnapshot(wantsLogs || wantsChartHistory, tab === "more" && moreTab === "review", now, setNow);
+  const topicById = useMemo(
+    () => new Map(state.topics.map((topic) => [topic.id, topic])),
+    [state.topics],
+  );
+  // Another tab may delete the topic whose page is open.
+  const savedTopicId = viewTopicId(savedLibraryView);
+  const libraryView = savedTopicId === undefined || topicById.has(savedTopicId)
+    ? savedLibraryView : "topics";
+  const libraryTopicId = viewTopicId(libraryView);
+  const captureTopicId = tab === "library" ? libraryTopicId : undefined;
+  const canCapture = tab === "notes" || captureTopicId !== undefined;
+  const { noteInput, setNoteInput, clearNoteDrafts } = useNoteDrafts(captureTopicId);
   const settings = state.settings;
   const {
     dayStartHour,
@@ -185,7 +224,8 @@ export function useAppData(wantsLogs = false) {
   const isKeyboardVisible = useDeviceUI(
     soundVolume,
     noteInput,
-    tab,
+    // Measure the note box once it exists, which is after the data loads.
+    loaded && canCapture ? captureTopicId ?? "inbox" : "",
     noteTextareaRef,
     noteComposerRef,
   );
@@ -208,13 +248,6 @@ export function useAppData(wantsLogs = false) {
       /* Filtering still works without localStorage. */
     }
   }, [filters]);
-  useEffect(() => {
-    try {
-      sessionStorage.setItem("wowgoals-note-draft", noteInput);
-    } catch {
-      /* Do not block capture when session storage is unavailable. */
-    }
-  }, [noteInput]);
   useEffect(() => {
     if (loaded && navigator.storage?.persist)
       void navigator.storage.persist().catch(() => false);
@@ -253,24 +286,124 @@ export function useAppData(wantsLogs = false) {
   ) {
     const store = entityStores[type];
     await mutate({ read: [{ store, key: id }], write: [store, "logs"] }, (records) => {
-      if (
-        expectedUpdatedAt &&
-        findEntity(records, type, id).updatedAt !== expectedUpdatedAt
-      )
-        throw new Error(
-          "This item changed in another view. Your draft was kept; copy your edits, then close and reopen the item before saving.",
-        );
+      assertRevision(findEntity(records, type, id), expectedUpdatedAt);
       return updateCommand(records, type, id, mutator, logicalDay);
     });
   }
   async function addNote() {
-    const note = captureNote(noteInput);
+    const note = captureNote(noteInput, captureTopicId);
     if (!note) return;
-    await mutate({ write: ["notes", "logs"] }, () => [
-      { store: "notes", row: note },
-      event("create", "note", note.id, "Captured note"),
-    ]);
+    await mutate({
+      read: captureTopicId ? [{ store: "topics", key: captureTopicId }] : [],
+      write: ["notes", "logs"],
+    }, (records: Partial<Records<"topics">>) => {
+      if (captureTopicId && !records.topics?.length)
+        throw new Error("This topic was deleted in another view. Your note was not added.");
+      return [
+        { store: "notes", row: note },
+        event("create", "note", note.id, "Captured note"),
+      ];
+    });
     setNoteInput("");
+  }
+  async function saveNote(id: string, draft: NoteDraft, revision?: string): Promise<Note> {
+    let saved!: Note;
+    await mutate({
+      read: [{ store: "notes", key: id }, "topics"],
+      write: ["notes", "topics", "logs"],
+    }, (records) => {
+      const note = findEntity(records, "note", id);
+      assertRevision(note, revision);
+      const { topicIds, created } = resolveNoteTopics(records.topics, note, draft);
+      return [
+        ...created.map((row) => ({ store: "topics" as const, row })),
+        ...updateCommand(records, "note", id, (row: Note) => saved = {
+          ...row,
+          title: draft.title,
+          description: draft.description,
+          topicIds,
+          status: sortedStatus(row, topicIds),
+        }, logicalDay),
+      ];
+    });
+    return saved;
+  }
+  async function createTopic(name: string, color: TopicColor) {
+    const changes = await mutate({ read: ["topics"], write: ["topics", "logs"] },
+      (records) => createTopicCommand(records, name, color));
+    const created = changes.find((change) => change.store === "topics" && "row" in change);
+    if (!created || !("row" in created)) throw new Error("New topic unavailable.");
+    return created.row.id;
+  }
+  async function updateTopic(id: string, patch: { name?: string; color?: TopicColor }) {
+    await mutate({ read: ["topics"], write: ["topics", "logs"] },
+      (records) => updateTopicCommand(records, id, patch));
+  }
+  async function deleteTopic(id: string) {
+    const topic = stateRef.current.topics.find((row) => row.id === id);
+    if (!window.confirm(
+      `Delete the topic “${topic?.name ?? ""}”? Its notes are kept, along with their other topics.`,
+    )) return false;
+    await mutate({ read: ["topics", "notes"], write: ["topics", "notes", "logs"] },
+      (records) => deleteTopicCommand(records, id));
+  }
+  async function addNotesToTopic(ids: string[], target: { id: string } | { name: string }) {
+    let undo: UndoAction | null = null;
+    await mutate({
+      read: ["topics", ...ids.map((key) => ({ store: "notes" as const, key }))],
+      write: ["topics", "notes", "logs"],
+    }, (records) => {
+      const { topic, changes } = addNotesToTopicCommand(
+        { topics: records.topics, notes: records.notes ?? [] }, ids, target,
+      );
+      const count = changes.filter((change) => change.store === "notes").length;
+      undo = captureUndo(
+        `Added ${count} note${count === 1 ? "" : "s"} to ${topic.name}.`, records, changes,
+      );
+      return changes;
+    });
+    setUndoAction(undo);
+  }
+  async function archiveNote(id: string, revision?: string) {
+    let undo: UndoAction | null = null;
+    await mutate({ read: [{ store: "notes", key: id }], write: ["notes", "logs"] }, (records) => {
+      const note = findEntity(records, "note", id);
+      assertRevision(note, revision);
+      if (note.status === "archived") return [];
+      const changes = updateCommand(
+        records, "note", id, (row: Note) => ({ ...row, status: "archived" }), logicalDay,
+      );
+      undo = captureUndo(`Archived “${note.title}”.`, records, changes);
+      return changes;
+    });
+    setUndoAction(undo);
+  }
+  async function unarchiveNote(id: string, revision?: string) {
+    await updateEntity("note", id, (row) => ({ ...row, status: unarchivedStatus(row) }), revision);
+  }
+  async function setNotePinned(id: string, pinned: boolean, revision?: string) {
+    await updateEntity("note", id, (row) => {
+      if (row.status !== "reference") throw new Error("Only Library notes can be pinned.");
+      return { ...row, pinned };
+    }, revision);
+  }
+  async function undoLastAction() {
+    const action = undoAction;
+    if (!action) return;
+    const createdTopic = action.created.some(({ store }) => store === "topics");
+    await mutate({
+      read: [
+        ...action.updates
+          .filter(({ store }) => store !== "notes" || !createdTopic)
+          .map(({ store, after }) => ({ store, key: after.id })),
+        // A new topic is removed only when no other note uses it.
+        ...(createdTopic ? ["notes" as const] : []),
+        ...action.created.map(({ store, row }) => ({ store, key: row.id })),
+      ],
+      afterRead: { stores: ["notes", "tasks", "topics", "completions"], select: () => [] },
+      write: ["notes", "tasks", "topics", "completions", "logs"],
+    }, (records) => undoActionCommand(records, action, logicalDay));
+    setUndoAction((current) => current === action ? null : current);
   }
   // Include destination stores in transactions even when there is no read needed.
   async function createTask(draft: TaskDraft) {
@@ -326,13 +459,21 @@ export function useAppData(wantsLogs = false) {
       event("create", "routine", routine.id, "Added routine"),
     ]);
   }
-  async function triageNote(note: Note, to: Exclude<EntityType, "note">) {
+  async function triageNote(
+    note: Note, to: Exclude<EntityType, "note">, newTopics: string[] = [],
+  ) {
     const changes = await mutate({
-      read: [{ store: "notes", key: note.id }],
-      write: ["notes", entityStores[to], "logs"],
-    }, (records) =>
-      triageCommand(records, note, to, logicalDay),
-    );
+      read: [{ store: "notes", key: note.id }, "topics"],
+      write: ["notes", "topics", entityStores[to], "logs"],
+    }, (records) => {
+      const { topicIds, created } = resolveNoteTopics(
+        records.topics, findEntity(records, "note", note.id), { topicIds: note.topicIds, newTopics },
+      );
+      return [
+        ...triageCommand(records, { ...note, topicIds }, to, logicalDay),
+        ...created.map((row) => ({ store: "topics" as const, row })),
+      ];
+    });
     const destination = changes.find(change => change.store === entityStores[to] && "row" in change);
     if (!destination || !("row" in destination)) throw new Error("Conversion result unavailable.");
     return destination.row.id;
@@ -341,7 +482,7 @@ export function useAppData(wantsLogs = false) {
     const changes = await mutate(
       {
         read: [
-          { store: "notes", key: id }, { store: "settings", key: "settings" },
+          { store: "notes", key: id },
           "tasks", "projects", "goals", "routines", "completions",
         ],
         write: ["notes", "tasks", "projects", "goals", "routines", "logs"],
@@ -349,16 +490,29 @@ export function useAppData(wantsLogs = false) {
       (records) => undoTriageCommand(records, id, logicalDay),
     );
     const restored = changes.find(change => change.store === "notes" && "row" in change);
-    if (tab === "notes" && restored && "row" in restored && "status" in restored.row) {
-      const status = restored.row.status;
-      setViewOverride(null);
-      setFilters(current => ({ ...current, notes: status }));
+    if (tab === "notes" && restored && "row" in restored && restored.store === "notes")
+      showNote(restored.row);
+  }
+  /** Go to the list that holds a note. */
+  function showNote(note: Pick<Note, "status">) {
+    setViewOverride(null);
+    setOpenFilterMenu(null);
+    if (note.status === "inbox") {
+      setTab("notes");
+    } else {
+      setTab("library");
+      setLibraryView("all");
+      setViewOverride({ key: "library", filter: note.status === "archived" ? "archived" : "reference" });
     }
   }
   async function completeTask(id: string) {
-    await mutate({ read: [{ store: "tasks", key: id }], write: ["tasks", "completions", "logs"] }, (records) =>
-      completeTaskCommand(records, id, logicalDay),
-    );
+    let undo: UndoAction | null = null;
+    await mutate({ read: [{ store: "tasks", key: id }], write: ["tasks", "completions", "logs"] }, (records) => {
+      const changes = completeTaskCommand(records, id, logicalDay);
+      undo = captureUndo(`Completed “${findEntity(records, "task", id).title}”.`, records, changes);
+      return changes;
+    });
+    setUndoAction(undo);
   }
   async function postponeTask(id: string, until = addDays(logicalDay, 1)) {
     await mutate({ read: [{ store: "tasks", key: id }], write: ["tasks", "logs"] }, (records) =>
@@ -375,50 +529,6 @@ export function useAppData(wantsLogs = false) {
         logicalDay,
       ),
     );
-  }
-  async function toggleFocus(id: string) {
-    await mutate({
-      read: [{ store: "settings", key: "settings" }],
-      afterRead: {
-        stores: ["tasks"],
-        select: ({ settings: [current] }) => current.focusTaskIds.includes(id)
-          ? []
-          : [id, ...current.focusTaskIds].map((key) => ({ store: "tasks", key })),
-      },
-      write: ["settings"],
-    }, (records) => {
-      const current = records.settings[0];
-      if (current.focusTaskIds.includes(id))
-        return [
-          {
-            store: "settings",
-            row: {
-              ...current,
-              focusTaskIds: current.focusTaskIds.filter(
-                (value) => value !== id,
-              ),
-            },
-          },
-        ];
-      const task = findEntity(records, "task", id);
-      if (!isOpen(task)) throw new Error("Only open tasks can be focused.");
-      const ids = current.focusTaskIds.filter((id) =>
-        records.tasks.some((task) => task.id === id && isOpen(task)),
-      );
-      if (!ids.includes(id) && ids.length >= 3)
-        throw new Error("Unpin a focus task first (maximum three).");
-      return [
-        {
-          store: "settings",
-          row: {
-            ...current,
-            focusTaskIds: ids.includes(id)
-              ? ids.filter((value) => value !== id)
-              : [...ids, id],
-          },
-        },
-      ];
-    });
   }
   async function setStatus(type: EntityType, id: string, status: ItemStatus, revision?: string) {
     if (
@@ -464,9 +574,8 @@ export function useAppData(wantsLogs = false) {
           "tasks", "projects", "routines",
           ...(type === "note" ? [{ store: "notes" as const, key: id }] : []),
           ...(type === "goal" ? [{ store: "goals" as const, key: id }] : []),
-          ...(type === "task" ? [{ store: "settings" as const, key: "settings" }] : []),
         ],
-        write: [entityStores[type], "tasks", "projects", "routines", "settings", "logs"],
+        write: [entityStores[type], "tasks", "projects", "routines", "logs"],
       },
       (records) => deleteEntityCommand(records, type, id, logicalDay),
     );
@@ -598,7 +707,7 @@ export function useAppData(wantsLogs = false) {
     download(backupPayload(data), `wow-goals-backup-${logicalDay}.json`);
     await setSettings({ lastBackupAt: nowIso() });
   }
-  async function exportSafetySnapshot(which: "pre-v2" | "pre-v3" | "pre-v4" | "pre-v5" | "pre-import") {
+  async function exportSafetySnapshot(which: "pre-v2" | "pre-v3" | "pre-v4" | "pre-v5" | "pre-v6" | "pre-import") {
     const saved = await getById("meta", which);
     if (!saved?.data) {
       throw new Error("No safety snapshot exists yet.");
@@ -606,7 +715,7 @@ export function useAppData(wantsLogs = false) {
     download(
       which !== "pre-import"
         ? saved.data
-        : backupPayload(saved.data as AppStateData),
+        : safetyCopyPayload(saved.data as AppStateData, saved.schema),
       `wow-goals-${which}.json`,
     );
   }
@@ -630,6 +739,7 @@ export function useAppData(wantsLogs = false) {
       )
         await exportData();
       await run(async () => replaceSnapshot(await openDb(), data));
+      setUndoAction(null);
       await reloadAll();
       notifyReplacement();
       return true;
@@ -648,7 +758,8 @@ export function useAppData(wantsLogs = false) {
       return;
     await run(async () => clearDatabase(await openDb()));
     await reloadAll();
-    setNoteInput("");
+    setUndoAction(null);
+    clearNoteDrafts();
     setFilters({ ...defaultFilters });
     notifyReplacement();
   }
@@ -656,38 +767,40 @@ export function useAppData(wantsLogs = false) {
     () => sortTasks(state.tasks, "actionable", logicalDay),
     [state.tasks, logicalDay],
   );
-  const nextProjectTasks = useMemo(() => nextTasksByProject(activeTasks), [activeTasks]);
-  const activeProjects = useMemo(() => sortItems(state.projects, "active"), [state.projects]);
-  const projectById = useMemo(
-    () => new Map(state.projects.map((project) => [project.id, project])),
-    [state.projects],
+  const taskGroups = useMemo(() => groupTasks(activeTasks, logicalDay), [activeTasks, logicalDay]);
+  const nextProjectTasks = useMemo(
+    () => nextTasksByProject([...taskGroups.now, ...taskGroups.next, ...taskGroups.someday]),
+    [taskGroups],
   );
+  const topics = useMemo(
+    () => recentTopics(state.topics, state.notes), [state.topics, state.notes],
+  );
+  const libraryCounts = useMemo(() => {
+    const byTopic = new Map<string, number>();
+    const counts = { all: 0, byTopic };
+    for (const note of state.notes) {
+      if (note.status !== "reference") continue;
+      counts.all++;
+      for (const id of note.topicIds) byTopic.set(id, (byTopic.get(id) ?? 0) + 1);
+    }
+    return counts;
+  }, [state.notes]);
+  const activeProjects = useMemo(() => sortItems(state.projects, "active"), [state.projects]);
   const dayCompletions = useMemo(
     () => completionsForDay(state.completions, logicalDay),
     [state.completions, logicalDay],
   );
-  const eligibleTasks = useMemo(() => activeTasks.filter(
-    (task) => !task.projectId ||
-      !["archived", "done"].includes(projectById.get(task.projectId)?.status ?? ""),
-  ), [activeTasks, projectById]);
-  const todayTop3 = useMemo(() => settings.focusTaskIds
-    .flatMap((id) =>
-      eligibleTasks.filter(
-        (task) =>
-          task.id === id &&
-          (!task.scheduledFor || task.scheduledFor <= logicalDay),
-      ),
-    )
-    .slice(0, 3), [settings.focusTaskIds, eligibleTasks, logicalDay]);
-  const urgentTasks = useMemo(() => activeTasks.filter(
-    (task) => task.deadline && task.deadline <= logicalDay && !todayTop3.some(focus => focus.id === task.id),
-  ), [activeTasks, logicalDay, todayTop3]);
   const primaryMetric = (goal: Goal) =>
     goal.metrics.find((metric) => metric.id === goal.primaryMetricId) ??
     goal.metrics[0];
   const effectiveFilters = {
     ...filters,
     ...(viewOverride ? { [viewOverride.key]: viewOverride.filter } : {}),
+  };
+  const openLibraryView = (view: LibraryView) => {
+    setViewOverride(null);
+    setOpenFilterMenu(null);
+    setLibraryView(view);
   };
   return {
     state,
@@ -701,10 +814,20 @@ export function useAppData(wantsLogs = false) {
     reloadAll,
     tab,
     setTab: (next: Tab) => {
-      if (next !== tab) setViewOverride(null);
+      if (next !== tab) {
+        setViewOverride(null);
+        setUndoAction(null);
+      } else if (next === "library") {
+        // Tapping the open tab goes back to the list of topics.
+        openLibraryView("topics");
+      }
       setOpenFilterMenu(null);
       setTab(next);
     },
+    libraryView,
+    libraryTopicId,
+    setLibraryView: openLibraryView,
+    showNote,
     moreTab,
     setMoreTab: (next: MoreTab) => {
       if (next !== moreTab) setViewOverride(null);
@@ -718,13 +841,8 @@ export function useAppData(wantsLogs = false) {
       setFilters((current) => ({ ...current, [key]: value }));
     },
     revealFilter: (key: FilterKey) => setViewOverride({ key, filter: "all" }),
-    openTasks: () => {
-      setOpenFilterMenu(null);
-      setTab("tasks");
-      setViewOverride({ key: "tasks", filter: "actionable" });
-    },
     nextInboxNote: (excludedId?: string) =>
-      sortItems(stateRef.current.notes, "inbox").find(
+      sortNotes(stateRef.current.notes.filter((note) => note.status === "inbox")).find(
         (note) => note.id !== excludedId && !note.triagedTo,
       ),
     openFilterMenu,
@@ -737,6 +855,12 @@ export function useAppData(wantsLogs = false) {
       setShowSettingsPopup(false);
       setShowDebugTools(false);
     },
+    undoAction,
+    dismissUndo: () => setUndoAction(null),
+    undoLastAction,
+    openNotes,
+    setNoteOpen,
+    canCapture,
     noteInput,
     setNoteInput,
     noteTextareaRef,
@@ -749,10 +873,27 @@ export function useAppData(wantsLogs = false) {
     showStatus,
     theme,
     ...pwa,
-    filteredNotes: useMemo(
-      () => sortItems(state.notes, effectiveFilters.notes),
-      [state.notes, effectiveFilters.notes],
+    inboxNotes: useMemo(
+      () => sortNotes(state.notes.filter((note) => note.status === "inbox")),
+      [state.notes],
     ),
+    libraryNotes: useMemo(
+      () => sortNotes(libraryNotes(state.notes, libraryView, effectiveFilters.library)),
+      [state.notes, libraryView, effectiveFilters.library],
+    ),
+    archivedTopicNotes: useMemo(
+      () => libraryTopicId === undefined
+        ? undefined : sortNotes(archivedTopicNotes(state.notes, libraryTopicId)),
+      [state.notes, libraryTopicId],
+    ),
+    libraryCounts,
+    topicById,
+    /** Recently used first, everywhere topics are listed. */
+    topics,
+    recentTopics: useMemo(() => topics.slice(0, RECENT_TOPICS), [topics]),
+    taskGroups,
+    todaysRoutines: useMemo(() => sortItems(state.routines, "enabled")
+      .sort((a, b) => a.title.localeCompare(b.title)), [state.routines]),
     filteredTasks: useMemo(
       () => sortTasks(state.tasks, effectiveFilters.tasks, logicalDay),
       [state.tasks, effectiveFilters.tasks, logicalDay],
@@ -773,25 +914,25 @@ export function useAppData(wantsLogs = false) {
     linkableProjects: state.projects.filter(isOpen),
     activeNoteCount: state.notes.filter((note) => note.status === "inbox" && !note.triagedTo)
       .length,
-    completedTodayCount: dayCompletions.taskCount,
-    routinesTodayCount: dayCompletions.routineCount,
-    projectById,
     activeProjects,
     nextProjectTasks,
-    activeTasks,
-    todayTop3,
-    urgentTasks,
     primaryMetric,
-    focusCandidates: eligibleTasks.filter(
-      (task) =>
-        !settings.focusTaskIds.includes(task.id) &&
-        (!task.scheduledFor || task.scheduledFor <= logicalDay),
-    ),
     statusLabel: (row: Pick<BaseEntity, "status" | "id">) =>
       row.status === "enabled" && dayCompletions.routines.has(row.id)
         ? "Completed" : statusLabel(row.status),
     isRoutineCompletedToday: (id: string) => dayCompletions.routines.has(id),
     addNote,
+    saveNote,
+    createTopic,
+    updateTopic,
+    deleteTopic,
+    addNotesToTopic,
+    archiveNote,
+    unarchiveNote,
+    setNotePinned,
+    /** The latest version shown here, after this view has changed an item itself. */
+    revisionOf: (type: EntityType, id: string) =>
+      (stateRef.current[entityStores[type]] as BaseEntity[]).find((row) => row.id === id)?.updatedAt,
     updateEntity,
     createTask,
     createProject,
@@ -801,7 +942,6 @@ export function useAppData(wantsLogs = false) {
     undoTriage,
     completeTask,
     postponeTask,
-    toggleFocus,
     completeRoutine,
     toggleRoutineCompletionForDay,
     setStatus,

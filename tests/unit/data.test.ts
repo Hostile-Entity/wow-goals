@@ -10,8 +10,7 @@ import {
   Records,
 } from "../../src/db";
 import { backupPayload, parseBackup } from "../../src/db/backup";
-import { DB_VERSION, emptyData, migrateV1 } from "../../src/db/schema";
-import { migrateStatuses } from "../../src/db/statuses";
+import { DB_VERSION, emptyData, migrateLegacy, migrateV1 } from "../../src/db/schema";
 import {
   applyChanges,
   completeTaskCommand,
@@ -23,10 +22,11 @@ import {
 import { filterLabel, filterOptions, sortTasks, statusLabel } from "../../src/state/lifecycle";
 import { changeTodo, projectTodos } from "../../src/state/projectTodos";
 import { projectProgressByDay } from "../../src/state/history";
-import { AppStateData } from "../../src/types";
+import { AppStateData, ItemStatus } from "../../src/types";
 import { legacyFixture } from "../fixtures/legacy";
+import { readStores } from "../fixtures/stores";
 
-const migrated = () => migrateStatuses(migrateV1(legacyFixture() as unknown as AppStateData));
+const migrated = () => migrateLegacy(legacyFixture() as unknown as AppStateData, 1);
 const recordSet = (data = migrated()) =>
   ({ ...data, settings: [data.settings], meta: [] }) as Records;
 async function seedLegacy(name: string, keyless = false, version = 1) {
@@ -83,12 +83,12 @@ function canonical<T>(data: T): T {
 }
 
 describe("one-time database transition", () => {
-  it.each([2, 6])("upgrades existing v2 records at physical version %s without reinterpreting any data", async version => {
+  it.each([2, 7])("upgrades existing v2 records at physical version %s without reinterpreting any data", async version => {
     const dbName = name();
     const old = await seedV2(dbName, version);
     const db = await openDatabase(dbName);
     const next = await readSnapshot(db);
-    expect(canonical(next)).toEqual(canonical(migrateStatuses({ ...old, settings: { ...old.settings, listDensity: "comfortable" } })));
+    expect(canonical(next)).toEqual(canonical(migrateLegacy(old, 2)));
     const meta = await new Promise<any[]>(resolve => {
       const read = db.transaction("meta").objectStore("meta").getAll();
       read.onsuccess = () => resolve(read.result);
@@ -115,7 +115,7 @@ describe("one-time database transition", () => {
     spy.mockRestore();
     const old = await new Promise<IDBDatabase>(resolve => { const r = indexedDB.open(dbName); r.onsuccess = () => resolve(r.result); });
     expect(old.version).toBe(2);
-    expect(canonical(await readSnapshot(old))).toEqual(canonical(before));
+    expect(canonical(await readStores(old))).toEqual(canonical(before));
     const saved = await new Promise<any>(resolve => { const r = old.transaction("meta").objectStore("meta").get("pre-v4"); r.onsuccess = () => resolve(r.result); });
     expect(saved).toBeUndefined();
     old.close();
@@ -127,7 +127,7 @@ describe("one-time database transition", () => {
     const dbName = name();
     const before = await seedV2(dbName, 3, "compact");
     const db = await openDatabase(dbName);
-    expect(canonical(await readSnapshot(db))).toEqual(canonical(migrateStatuses({ ...before, settings: { ...before.settings, listDensity: "comfortable" } })));
+    expect(canonical(await readSnapshot(db))).toEqual(canonical(migrateLegacy(before, 3)));
     db.close();
     const reopened = await openDatabase(dbName);
     expect(reopened.version).toBe(DB_VERSION);
@@ -337,14 +337,13 @@ describe("backup safety", () => {
 
 describe("selected core flows", () => {
   it("uses friendly labels without collapsing progress states or duplicate default filters", () => {
-    expect(filterOptions("notes")).toEqual(["inbox", "reference", "archived", "all"]);
     expect(filterOptions("goals")).toEqual(["active", "achieved", "archived", "all"]);
-    expect(filterOptions("tasks")).toContain("doing");
+    expect(filterOptions("tasks")).toEqual(["actionable", "done", "archived", "all"]);
     expect(filterOptions("projects")).toContain("planned");
-    expect(filterLabel("notes", "actionable")).toBe("Inbox");
-    expect(filterLabel("tasks", "open")).toBe("To do");
-    expect(statusLabel("doing")).toBe("Active");
-    expect(statusLabel("reference")).toBe("Pinned");
+    expect(filterLabel("tasks", "actionable")).toBe("Open");
+    expect(["doing", "open", "someday"].map((status) => statusLabel(status as ItemStatus)))
+      .toEqual(["Now", "Next", "Someday"]);
+    expect(statusLabel("reference")).toBe("Library");
     expect(statusLabel("enabled")).toBe("On");
   });
   it("records task completion once and preserves older history", () => {
@@ -526,7 +525,6 @@ describe("selected core flows", () => {
         (t) => t.id === "later",
       ),
     );
-    expect(filterOptions("notes")).not.toContain("paused");
     expect(filterOptions("routines")).not.toContain("done");
   });
   it("history uses net transitions and stable recorded logical days", () => {

@@ -25,15 +25,15 @@ try {
       await page.goto(new URL("icons/icon.svg", url).href);
       await page.evaluate(async ({ size, preindex }) => {
         const data = await new Promise((resolve, reject) => {
-          const open = indexedDB.open("wow-goals-db", 5);
+          const open = indexedDB.open("wow-goals-db", 6);
           open.onupgradeneeded = () => {
-            for (const name of ["notes", "tasks", "projects", "goals", "routines", "completions", "reviews", "logs", "settings", "meta"])
+            for (const name of ["notes", "topics", "tasks", "projects", "goals", "routines", "completions", "reviews", "logs", "settings", "meta"])
               open.result.createObjectStore(name, { keyPath: "id" });
             open.transaction.objectStore("settings").put({
               id: "settings", dayOffset: 0, dayStartHour: 0, soundVolume: 0, theme: "wow",
               showStatus: true, listDensity: "comfortable", focusTaskIds: [],
             });
-            open.transaction.objectStore("meta").put({ id: "status-schema", data: 5 });
+            open.transaction.objectStore("meta").put({ id: "status-schema", data: 6 });
             if (preindex) {
               open.transaction.objectStore("completions").createIndex("by-date", "date");
               open.transaction.objectStore("reviews").createIndex("by-week", "weekKey");
@@ -45,7 +45,7 @@ try {
         await new Promise((resolve, reject) => {
           const tx = data.transaction(["logs", "completions", "notes"], "readwrite");
           tx.objectStore("notes").put({
-            id: "bench-note", title: "Benchmark note", description: "**Benchmark content**", status: "inbox",
+            id: "bench-note", title: "Benchmark note", description: "**Benchmark content**", status: "inbox", topicIds: [], pinned: false,
             createdAt: "2020-01-01T00:00:00Z", updatedAt: "2020-01-01T00:00:00Z",
           });
           for (let i = 0; i < size; i++) {
@@ -79,7 +79,7 @@ try {
           return getAll.apply(this, args);
         };
         const observer = new MutationObserver(() => {
-          if (!document.querySelector('.today-tab select')) return;
+          if (!document.querySelector('.notes-composer textarea')) return;
           observer.disconnect();
           const usable = performance.now();
           const nav = performance.getEntriesByType("navigation")[0];
@@ -116,7 +116,7 @@ try {
         return { files: keys.length, bytes: sizes.reduce((sum, size) => sum + size, 0) };
       }));
       const notesStart = await page.evaluate(() => performance.now());
-      await page.getByRole("navigation").getByRole("button", { name: "Notes" }).click();
+      await page.getByRole("navigation").getByRole("button", { name: "Inbox" }).click();
       await page.getByText("Benchmark content", { exact: true }).waitFor();
       record("first Notes navigation", { usable: await page.evaluate((start) => performance.now() - start, notesStart) });
       for (const offline of [false, true]) {

@@ -13,6 +13,12 @@ describe("note Markdown", () => {
     }
   });
 
+  it("renders headings as headings", () => {
+    const html = render("# One\n\n## Two\n\n### Three");
+    for (const expected of ["<h1>One</h1>", "<h2>Two</h2>", "<h3>Three</h3>"])
+      expect(html).toContain(expected);
+  });
+
   it("never interprets raw HTML or dangerous link protocols", () => {
     const html = render('<script>alert(1)</script>\n\n<img src=x onerror="alert(1)">\n\n[Bad](javascript:alert(1))\n\n[Bad](data:text/html,hello)');
     expect(html).not.toMatch(/<(script|img)\b/);

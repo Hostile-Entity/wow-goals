@@ -60,14 +60,13 @@ it("normalizes capture and unlinks only references when deleting an entity", () 
     status: "inbox", title: "A title", description: "line one\n\nline two",
   });
   const data = parseBackupJson(legacyJson());
-  data.settings.focusTaskIds = ["task-a", "task-b"];
   const records = (state: typeof data) => ({ ...state, settings: [state.settings] });
   const afterGoal = applyChanges(data, deleteEntityCommand(records(data), "goal", "goal-a", "2026-11-22"));
   expect(afterGoal.tasks.find((task) => task.id === "task-a")).toMatchObject({ goalId: undefined, projectId: "project-a" });
   expect(afterGoal.projects.find((project) => project.id === "project-a")?.goalId).toBeUndefined();
   expect(afterGoal.routines.find((routine) => routine.id === "routine-a")?.goalId).toBeUndefined();
   const afterTask = applyChanges(afterGoal, deleteEntityCommand(records(afterGoal), "task", "task-a", "2026-11-22"));
-  expect(afterTask.settings.focusTaskIds).toEqual(["task-b"]);
+  expect(afterTask.tasks.some((task) => task.id === "task-a")).toBe(false);
   expect(afterTask.completions).toBe(data.completions);
   expect(afterTask.logs).toEqual(expect.arrayContaining([
     expect.objectContaining({ action: "delete-permanent", entityId: "task-a" }),

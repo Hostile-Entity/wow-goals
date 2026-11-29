@@ -1,7 +1,6 @@
 import { test, expect, Page } from "@playwright/test";
 import { legacyFixture } from "../fixtures/legacy";
-import { DB_VERSION, migrateV1 } from "../../src/db/schema";
-import { migrateStatuses } from "../../src/db/statuses";
+import { DB_VERSION, migrateLegacy, migrateV1 } from "../../src/db/schema";
 import { AppStateData } from "../../src/types";
 import { records, seedDatabase, tab } from "./helpers";
 
@@ -16,7 +15,7 @@ async function seed(page: Page) {
   await seedDatabase(page);
   await page.goto("./");
   await expect(
-    page.getByRole("heading", { name: "Capture & Triage", exact: true }),
+    page.getByRole("heading", { name: "Inbox", exact: true }),
   ).toBeVisible();
 }
 test.beforeEach(async ({ request }) => {
@@ -68,7 +67,7 @@ for (const theme of ["light", "wow"] as const) {
     await expect(page.getByRole("alert")).toContainText("Your local data has not been reset");
     await page.evaluate(() => (window as any).__restoreOpeningData());
     await page.getByRole("button", { name: "Retry opening data" }).click();
-    await expect(page.getByRole("heading", { name: "Capture & Triage", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Inbox", exact: true })).toBeVisible();
     // Actual database settings win over a stale startup cache.
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     expect(await page.evaluate(() => localStorage.getItem("wowgoals-theme"))).toBe("light");
@@ -134,7 +133,7 @@ test("notes render safe Markdown, expand to full text, and remeasure virtual row
   data.notes.push({ ...data.notes[0], id: "note-next", title: "Next note", description: "Short description" });
   await seedDatabase(page, data);
   await page.goto("./");
-  await tab(page, "Notes").click();
+  await tab(page, "Inbox").click();
   const card = page.locator("#item-note-note-a");
   await expect(card.locator("strong")).toHaveText("Bold");
   await expect(card.locator("em")).toHaveText("italic");
@@ -147,7 +146,7 @@ test("notes render safe Markdown, expand to full text, and remeasure virtual row
   const viewport = card.locator(".description-viewport");
   const previewHeight = await viewport.evaluate((element) => element.getBoundingClientRect().height);
   const lineHeight = await viewport.evaluate((element) => Number.parseFloat(getComputedStyle(element).lineHeight));
-  expect(Math.abs(previewHeight - lineHeight * 10)).toBeLessThan(1);
+  expect(Math.abs(previewHeight - lineHeight * 5)).toBeLessThan(1);
   await card.getByRole("button", { name: "Show more", exact: true }).click();
   await expect(card.getByRole("button", { name: "Show less", exact: true })).toHaveAttribute("aria-expanded", "true");
   expect(await viewport.evaluate((element) => element.getBoundingClientRect().height)).toBeGreaterThan(previewHeight);
@@ -165,24 +164,24 @@ test("notes render safe Markdown, expand to full text, and remeasure virtual row
   expect((await records(page, "notes")).find((note) => note.id === "note-a").description).toBe(description);
 });
 
-test("task descriptions preview five rendered lines under the title and adapt to wrapping", async ({ page }) => {
+test("task descriptions preview three rendered lines under the title and adapt to wrapping", async ({ page }) => {
   const data = legacyFixture();
-  data.tasks[0].description = Array.from({ length: 6 }, (_, index) => `Task line ${index + 1}`).join("\n");
+  data.tasks[0].description = Array.from({ length: 4 }, (_, index) => `Task line ${index + 1}`).join("\n");
   data.tasks[1].title = "A very long title ".repeat(40);
   data.tasks[1].status = "active";
-  data.tasks[1].description = Array.from({ length: 5 }, (_, index) => `Line ${index + 1}`).join("\n");
+  data.tasks[1].description = Array.from({ length: 3 }, (_, index) => `Line ${index + 1}`).join("\n");
   await seedDatabase(page, data);
   await page.goto("./");
   await tab(page, "Tasks").click();
   const longCard = page.locator("#item-task-task-a");
-  const fiveLineCard = page.locator("#item-task-task-b");
-  await expect(fiveLineCard.getByRole("button", { name: "Show more" })).toHaveCount(0);
+  const threeLineCard = page.locator("#item-task-task-b");
+  await expect(threeLineCard.getByRole("button", { name: "Show more" })).toHaveCount(0);
   await expect(longCard.getByRole("button", { name: "Show more" })).toBeVisible();
   await expect(longCard.locator(".entity-title + .entity-description")).toHaveCount(1);
   const viewport = longCard.locator(".description-viewport");
   const lineCount = await viewport.evaluate(element =>
     element.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(element).lineHeight));
-  expect(lineCount).toBeCloseTo(5, 1);
+  expect(lineCount).toBeCloseTo(3, 1);
   await longCard.getByRole("button", { name: "Show more" }).click();
   await expect(longCard.getByRole("button", { name: "Show less" })).toBeVisible();
   await longCard.getByRole("button", { name: "Show less" }).click();
@@ -205,7 +204,7 @@ test("blank-line numbered lists have even spacing and plain web links are clicka
   data.notes[0].description = "1. test\n\n2. test2\n\n3. test 3\n\nhttps://example.com/path and www.example.org";
   await seedDatabase(page, data);
   await page.goto("./");
-  await tab(page, "Notes").click();
+  await tab(page, "Inbox").click();
   const card = page.locator("#item-note-note-a");
   const items = card.locator("ol > li");
   await expect(items).toHaveCount(3);
@@ -231,7 +230,7 @@ test("description toggles look like plain Edit-colored text in both themes", asy
   data.notes[0].description = Array.from({ length: 12 }, (_, index) => `Line ${index + 1}`).join("\n");
   await seedDatabase(page, data);
   await page.goto("./");
-  await tab(page, "Notes").click();
+  await tab(page, "Inbox").click();
   const card = page.locator("#item-note-note-a");
   for (const theme of ["Light", "WOW"]) {
     await page.getByRole("button", { name: "Open app settings" }).click();
@@ -245,6 +244,12 @@ test("description toggles look like plain Edit-colored text in both themes", asy
       return { color: style.color, fontFamily: style.fontFamily, fontSize: style.fontSize };
     });
     await expect(toggle).toHaveText("Show more ↓");
+    const gap = await toggle.evaluate(element => {
+      const { top, height } = element.getBoundingClientRect();
+      return { height, above: top - element.previousElementSibling!.getBoundingClientRect().bottom };
+    });
+    expect(gap.height).toBeCloseTo(24, 0);
+    expect(gap.above).toBeCloseTo(0, 0);
     await expect(toggle).toHaveCSS("padding-left", "12px");
     await expect(toggle).toHaveCSS("padding-right", "12px");
     await expect(toggle).toHaveCSS("text-align", "center");
@@ -263,6 +268,7 @@ test("description toggles look like plain Edit-colored text in both themes", asy
     await page.keyboard.press("Enter");
     const collapse = card.getByRole("button", { name: "Show less", exact: true });
     await expect(collapse).toHaveText("Show less ↑");
+    expect((await collapse.boundingBox())!.height).toBeCloseTo(24, 0);
     await expect(collapse).toHaveAttribute("aria-expanded", "true");
     await page.keyboard.press("Space");
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -276,20 +282,24 @@ for (const theme of ["light", "wow"]) {
     data.notes.push({ ...data.notes[0], id: "note-next", title: "Next note" });
     await seedDatabase(page, data);
     await page.goto("./");
-    await tab(page, "Today").click();
-    await expect(page.locator(".today-top3-list").first()).toHaveCSS("gap", "8px");
     async function checkCard(selector: string) {
       const card = page.locator(selector);
       await expect(card).toHaveCSS("padding", "6px 12px");
       await expect(card.locator(".item-card-side")).toHaveCSS("justify-content", "space-between");
       await expect(card.locator(".item-timestamp")).toBeVisible();
+      // The text below the title starts close to it, on every kind of card.
+      expect(await card.locator(".title").evaluate(element => {
+        const next = element.nextElementSibling;
+        return next?.matches(".note-description, .entity-description, .project-summary")
+          ? next.getBoundingClientRect().top - element.getBoundingClientRect().bottom : 3;
+      })).toBeCloseTo(3, 0);
       const bottomInset = await card.evaluate(element => {
-        const timestamp = element.querySelector(".item-timestamp")!.getBoundingClientRect();
-        return element.getBoundingClientRect().bottom - timestamp.bottom - Number.parseFloat(getComputedStyle(element).borderBottomWidth);
+        const side = element.querySelector(".item-card-side")!.getBoundingClientRect();
+        return element.getBoundingClientRect().bottom - side.bottom - Number.parseFloat(getComputedStyle(element).borderBottomWidth);
       });
       expect(Math.abs(bottomInset - 6)).toBeLessThan(1);
     }
-    await tab(page, "Notes").click();
+    await tab(page, "Inbox").click();
     await checkCard("#item-note-note-a");
     await expect(page.locator(".notes-virtual-row").first()).toHaveCSS("padding-bottom", "8px");
     await expect.poll(() => page.evaluate(() =>
@@ -298,7 +308,7 @@ for (const theme of ["light", "wow"]) {
     )).toBeCloseTo(8, 0);
     await tab(page, "Tasks").click();
     await checkCard("#item-task-task-a");
-    await expect(page.locator(".task-list")).toHaveCSS("gap", "8px");
+    await expect(page.locator(".task-list").first()).toHaveCSS("gap", "8px");
     await tab(page, "Projects").click();
     await checkCard("#item-project-project-a");
     await expect(page.locator(".cards:has(> #item-project-project-a)")).toHaveCSS("gap", "8px");
@@ -327,7 +337,7 @@ for (const theme of ["light", "wow"]) {
     data.projects[0].description = Array.from({ length: 5 }, (_, index) => `[ ] TODO ${index + 1}`).join("\n");
     await seedDatabase(page, data);
     await page.goto("./");
-    await tab(page, "Notes").click();
+    await tab(page, "Inbox").click();
     await page.locator("#item-note-note-a").getByRole("button", { name: "Edit", exact: true }).click();
     const editor = page.getByRole("dialog", { name: "Edit note", exact: true });
     const body = editor.locator(".modal-body");
@@ -471,7 +481,7 @@ test("direct edit, copy fallback, current-draft conversion and safe undo", async
 }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await seed(page);
-  await tab(page, "Notes").click();
+  await tab(page, "Inbox").click();
   const card = page.locator("#item-note-note-a");
   await expect(card.getByRole("button", { name: /Select/ })).toHaveCount(0);
   await card.getByRole("button", { name: "Edit", exact: true }).click();
@@ -514,6 +524,12 @@ test("direct edit, copy fallback, current-draft conversion and safe undo", async
     description: "Fresh description\nSecond line",
     priority: 2,
   });
+  // The conversion bar is at the bottom, so nothing sits above the Inbox.
+  const bar = (await page.getByRole("region", { name: "Conversion result" }).boundingBox())!;
+  const composer = (await page.locator(".notes-composer").boundingBox())!;
+  const topBar = (await page.locator(".topbar").boundingBox())!;
+  expect(bar.y + bar.height).toBeLessThanOrEqual(composer.y);
+  expect((await page.locator(".section-head").boundingBox())!.y).toBeCloseTo(topBar.y + topBar.height, 0);
   await page.getByRole("button", { name: "Open result", exact: true }).click();
   await expect(page.getByRole("button", { name: "Back to Inbox", exact: true })).toBeVisible();
   await expect(
@@ -536,7 +552,7 @@ test("direct edit, copy fallback, current-draft conversion and safe undo", async
 
 test("converted tasks keep Normal priority without showing priority labels or a banner", async ({ page }) => {
   await seed(page);
-  await tab(page, "Notes").click();
+  await tab(page, "Inbox").click();
   await page.locator("#item-note-note-a").getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Task", exact: true }).click();
   await page.getByRole("button", { name: "Open result", exact: true }).click();
@@ -551,39 +567,7 @@ test("converted tasks keep Normal priority without showing priority labels or a 
   await expect(card).toHaveAccessibleName("Saved message, normal priority");
   await expect(card.getByText("Normal", { exact: true })).toHaveCount(0);
   await expect(page.locator("#item-task-task-a")).toHaveAccessibleName("Overdue task, low priority");
-  await page.getByRole("button", { name: "View: To do", exact: true }).click();
-  await page.locator(".filter-menu").getByRole("button", { name: "Active", exact: true }).click();
   await expect(page.locator("#item-task-task-b")).toHaveAccessibleName("task-b, high priority");
-});
-
-test("focus tasks and snooze preserve real deadlines without a banner", async ({
-  page,
-}) => {
-  await seed(page);
-  await tab(page, "Today").click();
-  await page
-    .getByRole("combobox", { name: "Choose focus task" })
-    .selectOption("task-b");
-  await page.getByRole("button", { name: "Pin", exact: true }).click();
-  await expect(
-    page.getByRole("button", { name: "Unpin focus", exact: true }),
-  ).toBeVisible();
-  const urgent = page
-    .locator(".today-task-card")
-    .filter({ hasText: "Overdue task" });
-  await urgent.getByRole("button", { name: "Replan", exact: true }).click();
-  await page.getByRole("button", { name: "Next week", exact: true }).click();
-  await expect(urgent).toContainText(/planned for \d{4}-\d{2}-\d{2}/);
-  await expect(page.getByRole("main").getByRole("status")).toHaveCount(0);
-  expect(
-    (await records(page, "tasks")).find((t) => t.id === "task-a").deadline,
-  ).toBe("2026-10-11");
-  await expect(urgent).toBeVisible();
-  await page.reload();
-  await tab(page, "Today").click();
-  await expect(
-    page.getByRole("button", { name: "Unpin focus", exact: true }),
-  ).toBeVisible();
 });
 
 test("goal primary update, chart history and achievement preserve linked work", async ({
@@ -634,7 +618,7 @@ test("remembered filters, search reveal and dirty dialog keyboard protection", a
   await seed(page);
   await tab(page, "Tasks").click();
   await page
-    .getByRole("button", { name: "View: To do", exact: true })
+    .getByRole("button", { name: "View: Open", exact: true })
     .click();
   await page.getByRole("button", { name: "Completed", exact: true }).click();
   await page.reload();
@@ -642,9 +626,9 @@ test("remembered filters, search reveal and dirty dialog keyboard protection", a
   await expect(
     page.getByRole("button", { name: "View: Completed", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Search all items" }).click();
+  await page.getByRole("button", { name: "Search", exact: true }).click();
   await page
-    .getByRole("textbox", { name: "Search all items" })
+    .getByRole("textbox", { name: "Search Tasks" })
     .fill("Overdue task");
   await page.getByRole("button", { name: /Overdue task/ }).click();
   await expect(page.locator("#item-task-task-a")).toBeVisible();
@@ -725,7 +709,7 @@ test("fresh production install works offline after reload", async ({
   context,
 }) => {
   await page.goto("./");
-  await tab(page, "Notes").click();
+  await tab(page, "Inbox").click();
   await page
     .getByRole("textbox", { name: "Add a note..." })
     .fill("Offline message\nKeep me safe");
@@ -736,7 +720,7 @@ test("fresh production install works offline after reload", async ({
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
   await context.setOffline(true);
   await page.reload();
-  await tab(page, "Notes").click();
+  await tab(page, "Inbox").click();
   await expect(
     page.getByText("Offline message", { exact: true }),
   ).toBeVisible();
@@ -754,7 +738,7 @@ test("installed worker version stays accurate and manual update preserves captur
   const entry = () => page.locator('script[type="module"][src]').getAttribute("src");
   const oldEntry = await entry();
   expect(oldEntry).toMatch(/-test31\.js$/);
-  await tab(page, "Notes").click();
+  await tab(page, "Inbox").click();
   await page
     .getByRole("textbox", { name: "Add a note..." })
     .fill("Draft survives update");
@@ -772,7 +756,7 @@ test("installed worker version stays accurate and manual update preserves captur
   await expect(page.getByText("Version: v31", { exact: true })).toBeVisible();
   const staged = await context.newPage();
   await staged.goto("./");
-  await expect(staged.getByRole("heading", { name: "Capture & Triage", exact: true })).toBeVisible();
+  await expect(staged.getByRole("heading", { name: "Inbox", exact: true })).toBeVisible();
   await expect(staged.locator('script[type="module"][src]')).toHaveAttribute("src", oldEntry!);
   await staged.close();
   page.once("dialog", (dialog) => dialog.accept());
@@ -782,7 +766,7 @@ test("installed worker version stays accurate and manual update preserves captur
   await expect(
     page.getByRole("dialog", { name: "App Settings", exact: true }),
   ).not.toBeVisible();
-  await tab(page, "Notes").click();
+  await tab(page, "Inbox").click();
   await expect(
     page.getByRole("textbox", { name: "Add a note..." }),
   ).toHaveValue("Draft survives update");
@@ -791,7 +775,7 @@ test("installed worker version stays accurate and manual update preserves captur
   expect(await entry()).toMatch(/-test32\.js$/);
   await context.setOffline(true);
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Capture & Triage", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Inbox", exact: true })).toBeVisible();
   expect(await entry()).toMatch(/-test32\.js$/);
 });
 
@@ -820,7 +804,7 @@ test("blocked one-time upgrade waits for the old window without resetting data",
   ).toBe(1);
   await old.close();
   await expect(
-    page.getByRole("heading", { name: "Capture & Triage", exact: true }),
+    page.getByRole("heading", { name: "Inbox", exact: true }),
   ).toBeVisible();
   expect(await records(page, "notes")).toHaveLength(2);
   expect(
@@ -832,7 +816,7 @@ test("storage write failure keeps the draft and original data for a successful r
   page,
 }) => {
   await seed(page);
-  await tab(page, "Notes").click();
+  await tab(page, "Inbox").click();
   const card = page.locator("#item-note-note-a");
   await card.getByRole("button", { name: "Edit", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Edit note", exact: true });
@@ -914,7 +898,7 @@ test("fresh create flows, task completion, daily routine, review and full reset"
   page,
 }) => {
   await page.goto("./");
-  await tab(page, "Notes").click();
+  await tab(page, "Inbox").click();
   await page
     .getByRole("textbox", { name: "Add a note..." })
     .fill("Keyboard capture");
@@ -1060,7 +1044,7 @@ test("a real failed upgrade preserves v1 data and can retry without a reset", as
     .getByRole("button", { name: "Retry opening data", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "Capture & Triage", exact: true }),
+    page.getByRole("heading", { name: "Inbox", exact: true }),
   ).toBeVisible();
   expect(await records(page, "tasks")).toHaveLength(4);
   expect((await records(page, "notes"))[0].status).toBe("inbox");
@@ -1089,11 +1073,11 @@ test(`v${version} upgrade preserves every record, uses only comfortable cards an
     });
   }, { data, version });
   await page.goto("./");
-  await expect(page.getByRole("heading", { name: "Capture & Triage", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Inbox", exact: true })).toBeVisible();
   for (const [store, before] of Object.entries(data)) {
     const after = await records(page, store);
-    if (store === "settings") expect(after[0]).toEqual({ ...before, listDensity: "comfortable" });
-    else expect(canonical(after)).toEqual(canonical(migrateStatuses({ ...data, settings: { ...data.settings, listDensity: "comfortable" } })[store as keyof AppStateData]));
+    if (store === "settings") expect(after[0]).toEqual({ ...before, listDensity: "comfortable", focusTaskIds: [] });
+    else expect(canonical(after)).toEqual(canonical(migrateLegacy(data, version)[store as keyof AppStateData]));
   }
   const meta = await records(page, "meta");
   expect(canonical(meta.find(row => row.id === "pre-v4").data.data)).toEqual(canonical(data));
@@ -1103,8 +1087,6 @@ test(`v${version} upgrade preserves every record, uses only comfortable cards an
   await expect(page.getByRole("button", { name: /Compact|Comfortable/ })).toHaveCount(0);
   await page.reload();
   await tab(page, "Tasks").click();
-  await page.getByRole("button", { name: "View: To do", exact: true }).click();
-  await page.locator(".filter-menu").getByRole("button", { name: "Active", exact: true }).click();
   const card = page.locator("#item-task-task-b");
   await expect(card).not.toContainText("postponed");
   await expect(card.locator(".item-timestamp")).toContainText("Created");
@@ -1118,41 +1100,30 @@ test(`v${version} upgrade preserves every record, uses only comfortable cards an
     ...data.completions,
     expect.objectContaining({ entityType: "task", entityId: "task-b" }),
   ]));
-  await tab(page, "Notes").click();
-  await page.getByRole("button", { name: "View: Inbox", exact: true }).click();
-  await expect(page.locator(".filter-menu").getByRole("button", { name: "Inbox", exact: true })).toHaveCount(1);
-  await page.getByRole("button", { name: "Pinned", exact: true }).click();
-  await expect(page.locator("#item-note-note-a")).toBeVisible();
+  await tab(page, "Inbox").click();
+  await expect(page.locator("#item-note-note-a")).toHaveCount(0);
+  await tab(page, "Library").click();
+  await page.getByRole("button", { name: /^All notes/ }).click();
+  await expect(page.locator("#item-note-note-a")).toContainText("Pinned");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 }
 
-test("focused urgent tasks appear only once, with due and archived-project exceptions visible", async ({ page }) => {
+test("tasks in a closed project stay visible and say that it is closed", async ({ page }) => {
   await seed(page);
-  await tab(page, "Today").click();
-  await page.getByRole("combobox", { name: "Choose focus task" }).selectOption("task-a");
-  await page.getByRole("button", { name: "Pin", exact: true }).click();
-  const urgent = page.locator(".today-task-card").filter({ hasText: "Overdue task" });
-  await expect(urgent).toHaveCount(1);
-  await expect(urgent.getByText(/Overdue by/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Unpin focus", exact: true })).toBeVisible();
-  await urgent.getByRole("button", { name: "Replan", exact: true }).click();
-  await page.getByRole("button", { name: "Next week", exact: true }).click();
-  await expect(urgent).toHaveCount(1);
-  await expect(urgent).toBeVisible();
-  await expect(page.getByRole("button", { name: "Unpin focus", exact: true })).toHaveCount(0);
   await tab(page, "Projects").click();
   await page.locator("#item-project-project-a").getByRole("button", { name: "Open", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Archive", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
-  await tab(page, "Today").click();
-  await expect(urgent).toHaveCount(1);
-  await expect(urgent).toContainText("project archived");
+  await tab(page, "Tasks").click();
+  const task = page.getByRole("region", { name: /^Now/ }).locator("#item-task-task-a");
+  await expect(task).toContainText("Website project (project archived)");
+  await expect(task.getByText(/Overdue by/)).toBeVisible();
 });
 
 test("project conversion offers its result, Back to Inbox works, delete is directly accessible", async ({ page }) => {
   await seed(page);
-  await tab(page, "Notes").click();
+  await tab(page, "Inbox").click();
   await page.locator("#item-note-note-a").getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Project", exact: true }).click();
   await page.getByRole("button", { name: "Open result", exact: true }).click();
@@ -1162,13 +1133,15 @@ test("project conversion offers its result, Back to Inbox works, delete is direc
   await expect(result.getByRole("button", { name: "Delete", exact: true })).toBeVisible();
   await result.getByRole("button", { name: "Back to Inbox", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Capture & Triage", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "View: Inbox", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Inbox", exact: true })).toBeVisible();
+  await tab(page, "Library").click();
+  await page.getByRole("button", { name: /^All notes/ }).click();
+  await page.getByRole("button", { name: "View: Active", exact: true }).click();
   await page.getByRole("button", { name: "Archived", exact: true }).click();
   await expect(page.locator("#item-note-note-a")).toBeVisible();
 });
 
-test("all collection cards keep content and actions in separate columns with a date-only label", async ({ page }) => {
+test("cards keep content clear of actions, with a date-only label", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await seed(page);
   async function checkCard(selector: string, label = "Created") {
@@ -1200,7 +1173,7 @@ test("all collection cards keep content and actions in separate columns with a d
     expect(geometry.dateBottom).toBeCloseTo(0, 0);
     expect(geometry.dateRight).toBeCloseTo(0, 0);
   }
-  for (const [name, selector] of [["Notes", "#item-note-note-a"], ["Tasks", "#item-task-task-a"], ["Projects", "#item-project-project-a"]]) {
+  for (const [name, selector] of [["Inbox", "#item-note-note-a"], ["Tasks", "#item-task-task-a"], ["Projects", "#item-project-project-a"]]) {
     await tab(page, name).click();
     await checkCard(selector);
   }
@@ -1209,7 +1182,7 @@ test("all collection cards keep content and actions in separate columns with a d
     await page.getByRole("button", { name, exact: true }).click();
     await checkCard(selector);
   }
-  await tab(page, "Notes").click();
+  await tab(page, "Inbox").click();
   const card = page.locator("#item-note-note-a");
   await card.getByRole("button", { name: "Edit", exact: true }).click();
   const dialog = page.getByRole("dialog");
@@ -1241,7 +1214,9 @@ test("phone editor keeps stacked fields, a separate reachable Save bar, and no h
         inputFont: parseFloat(getComputedStyle(el.querySelector("input")!).fontSize) };
     });
     expect(metrics).toEqual({ overflow: false, stacked: true, unobscured: true, inputFont: 16 });
-    await editor.getByRole("combobox", { name: "Project", exact: true }).selectOption("project-a");
+    const project = editor.getByRole("combobox", { name: "Project", exact: true });
+    if (!await project.isVisible()) await editor.getByText("More", { exact: true }).click();
+    await project.selectOption("project-a");
     const save = editor.getByRole("button", { name: "Save", exact: true });
     await expect(save).toBeInViewport();
     const footer = editor.locator(".modal-footer");
@@ -1253,18 +1228,18 @@ test("phone editor keeps stacked fields, a separate reachable Save bar, and no h
   expect((await records(page, "tasks")).find(t => t.title === "Created from small phone").projectId).toBe("project-a");
 });
 
-test("task editing hides planning, keeps compact actions, and preserves scheduled dates", async ({ page }) => {
+test("task editing shows the planned date, keeps compact actions, and preserves scheduled dates", async ({ page }) => {
   const data = legacyFixture();
   await seedDatabase(page, data);
   await page.goto("./");
-  await expect(page.getByRole("heading", { name: "Capture & Triage", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Inbox", exact: true })).toBeVisible();
   const scheduledFor = (await records(page, "tasks")).find(task => task.id === "task-a").scheduledFor;
   expect(scheduledFor).toBeTruthy();
   await expect(page.getByRole("button", { name: "View all tasks", exact: true })).toHaveCount(0);
   await tab(page, "Tasks").click();
   await page.locator("#item-task-task-a").getByRole("button", { name: "Edit", exact: true }).click();
   const editor = page.getByRole("dialog", { name: "Edit task", exact: true });
-  await expect(editor.getByLabel("Plan for", { exact: true })).toHaveCount(0);
+  await expect(editor.getByLabel("Planned date", { exact: true })).toHaveValue(scheduledFor);
   const archive = editor.getByRole("button", { name: "Archive", exact: true });
   const archiveStyle = await archive.evaluate(el => {
     const style = getComputedStyle(el);
@@ -1327,7 +1302,7 @@ test("project and goal detail popups use the full-height editor layout", async (
 test("note description grows with the viewport while title and actions stay visible", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 780 });
   await seed(page);
-  await tab(page, "Notes").click();
+  await tab(page, "Inbox").click();
   await page.locator("#item-note-note-a").getByRole("button", { name: "Edit", exact: true }).click();
   const editor = page.getByRole("dialog", { name: "Edit note", exact: true });
   const description = editor.getByRole("textbox", { name: "Description", exact: true });
@@ -1371,7 +1346,7 @@ test("note description grows with the viewport while title and actions stay visi
 
 test("Archive is reversible while Delete is permanent and requires confirmation", async ({ page }) => {
   await seed(page);
-  await tab(page, "Notes").click();
+  await tab(page, "Inbox").click();
   await page.locator("#item-note-note-a").getByRole("button", { name: "Edit", exact: true }).click();
   const editor = page.getByRole("dialog");
   await expect(editor.getByText("Danger zone", { exact: true })).toHaveCount(0);
@@ -1382,7 +1357,9 @@ test("Archive is reversible while Delete is permanent and requires confirmation"
   await editor.getByRole("button", { name: "Archive", exact: true }).click();
   await expect.poll(async () => (await records(page, "notes")).find(n => n.id === "note-a").status).toBe("archived");
   await expect(editor).toHaveCount(0);
-  await page.getByRole("button", { name: "View: Inbox", exact: true }).click();
+  await tab(page, "Library").click();
+  await page.getByRole("button", { name: /^All notes/ }).click();
+  await page.getByRole("button", { name: "View: Active", exact: true }).click();
   await page.getByRole("button", { name: "Archived", exact: true }).click();
   await page.locator("#item-note-note-a").getByRole("button", { name: "Edit", exact: true }).click();
   await editor.getByRole("button", { name: "Unarchive to Inbox", exact: true }).click();
@@ -1395,7 +1372,7 @@ test("Archive is reversible while Delete is permanent and requires confirmation"
 
 test("tab headers stay flush except for More's intentional eight-pixel inset", async ({ page }) => {
   await seed(page);
-  for (const [name, selector] of [["Notes", ".section-head"], ["Tasks", ".section-head"], ["Projects", ".section-head"], ["More", ".more-tabs"]]) {
+  for (const [name, selector] of [["Inbox", ".section-head"], ["Tasks", ".section-head"], ["Projects", ".section-head"], ["More", ".more-tabs"]]) {
     await tab(page, name).click();
     const topBar = await page.locator(".topbar").boundingBox();
     const tabBar = await page.locator(selector).boundingBox();
@@ -1406,7 +1383,7 @@ test("tab headers stay flush except for More's intentional eight-pixel inset", a
 
 test("item cards use tighter padding and shorter actions without hiding timestamps", async ({ page }) => {
   await seed(page);
-  for (const [name, selector] of [["Notes", "#item-note-note-a"], ["Tasks", "#item-task-task-a"], ["Projects", "#item-project-project-a"]]) {
+  for (const [name, selector] of [["Inbox", "#item-note-note-a"], ["Tasks", "#item-task-task-a"], ["Projects", "#item-project-project-a"]]) {
     await tab(page, name).click();
     const card = page.locator(selector);
     expect(await card.evaluate(el => {
@@ -1427,7 +1404,7 @@ test("item cards use tighter padding and shorter actions without hiding timestam
 
 test("note composer centers one line and still grows, scrolls and captures multiline text", async ({ page }) => {
   await page.goto("./");
-  await tab(page, "Notes").click();
+  await tab(page, "Inbox").click();
   const composer = page.getByRole("textbox", { name: "Add a note...", exact: true });
   async function checkSingleLine() {
     await expect.poll(async () => composer.evaluate(el => Math.round(el.getBoundingClientRect().height))).toBe(44);
@@ -1456,27 +1433,13 @@ test("note composer centers one line and still grows, scrolls and captures multi
   await checkSingleLine();
 });
 
-test("Today shows its controls without instructional paragraphs", async ({ page }) => {
-  await seed(page);
-  await tab(page, "Today").click();
-  await expect(page.getByText("Choose up to three priorities for today.", { exact: true })).toHaveCount(0);
-  await expect(page.getByText(/No focus tasks yet\. Pick an open task/)).toHaveCount(0);
-  await expect(page.getByText(/Due and overdue work stays visible/)).toHaveCount(0);
-  await expect(page.getByRole("combobox", { name: "Choose focus task" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Pin", exact: true })).toBeVisible();
-  await page.locator(".today-task-card").filter({ hasText: "Overdue task" }).getByRole("button", { name: "Replan", exact: true }).click();
-  await expect(page.getByText("The deadline does not change. Urgent deadlines remain visible.", { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Tomorrow", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Next week", exact: true })).toBeVisible();
-});
-
 test("buttons are shorter while card action widths and form input heights stay unchanged", async ({ page }) => {
   await seed(page);
   // Mobile viewport transforms can introduce tiny floating-point differences.
-  for (const name of ["Search all items", "Open app settings"]) {
+  for (const name of ["Search", "Open app settings"]) {
     expect((await page.getByRole("button", { name, exact: true }).boundingBox())!.height).toBeCloseTo(36);
   }
-  await tab(page, "Notes").click();
+  await tab(page, "Inbox").click();
   const edit = page.locator("#item-note-note-a").getByRole("button", { name: "Edit", exact: true });
   const editBounds = (await edit.boundingBox())!;
   expect(editBounds.width).toBeCloseTo(64);

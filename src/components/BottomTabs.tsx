@@ -9,9 +9,9 @@ export function BottomTabs({ tab, setTab }: BottomTabsProps) {
   return (
     <nav className="tabs" aria-label="Main navigation">
       {[
-        ["notes", "Notes"],
+        ["notes", "Inbox"],
+        ["library", "Library"],
         ["tasks", "Tasks"],
-        ["today", "Today"],
         ["projects", "Projects"],
         ["more", "More"],
       ].map(([id, label]) => (

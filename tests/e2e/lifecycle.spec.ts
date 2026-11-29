@@ -15,8 +15,7 @@ test("each category offers exactly its statuses and All items, and keeps migrate
   await seedDatabase(page, legacyFixture(), {});
   await page.goto("./");
   const categories = [
-    { tab: "Notes", initial: "Inbox", labels: ["Inbox", "Pinned", "Archived", "All items"] },
-    { tab: "Tasks", initial: "To do", labels: ["To do", "Active", "Completed", "Archived", "All items"] },
+    { tab: "Tasks", initial: "Open", labels: ["Open", "Completed", "Archived", "All items"] },
     { tab: "Projects", initial: "Planned", labels: ["Planned", "Active", "Completed", "Archived", "All items"] },
     { tab: "More", sub: "Goals", initial: "Active", labels: ["Active", "Completed", "Archived", "All items"] },
     { tab: "More", sub: "Routines", initial: "On", labels: ["On", "Completed", "Archived", "All items"] },
@@ -40,33 +39,41 @@ test("each category offers exactly its statuses and All items, and keeps migrate
   expect((await records(page, "routines")).find(row => row.id === "routine-discarded").status).toBe("archived");
 });
 
-test("pinned notes sort first, conversion archives them, and undo returns to the pinned view", async ({ page }) => {
+test("pinned notes sort first, conversion archives them, and undo restores the pin", async ({ page }) => {
   const data = legacyFixture();
-  data.notes.push({ ...data.notes[0], id: "newer-note", title: "Newer inbox note", updatedAt: "2099-01-01T12:00:00Z" });
+  data.notes.push({ ...data.notes[0], id: "newer-note", title: "Newer note", createdAt: "2099-01-01T12:00:00Z" });
   await seedDatabase(page, data, {});
   await page.goto("./");
-  await tab(page, "Notes").click();
+  await page.getByRole("button", { name: "Select notes" }).click();
+  for (const box of await page.getByRole("checkbox").all()) await box.check();
+  await page.getByRole("button", { name: "Add to topic" }).click();
+  await page.getByRole("textbox", { name: "New topic" }).fill("Ideas");
+  await page.getByRole("button", { name: "Create and add" }).click();
+  await tab(page, "Library").click();
+  await page.getByRole("button", { name: /^Ideas/ }).click();
   const note = page.locator("#item-note-note-a");
+  await expect(page.locator(".note-card").first()).toHaveAttribute("id", "item-note-newer-note");
   await note.getByRole("button", { name: "Edit", exact: true }).click();
   const editor = page.getByRole("dialog", { name: "Edit note", exact: true });
   await editor.getByRole("button", { name: "Pin", exact: true }).click();
-  await expect(editor.getByRole("textbox", { name: "Title" })).toHaveValue("Newer inbox note");
-  await editor.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(note).toHaveCount(0);
-  await view(page, "All items");
+  await expect(editor.getByRole("button", { name: "Unpin", exact: true })).toBeVisible();
+  // Pinning from this editor must not make its own later edits look stale.
+  await editor.getByRole("textbox", { name: "Title" }).fill("Edited after pinning");
+  await editor.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(editor).toHaveCount(0);
   await expect(page.locator(".note-card").first()).toHaveAttribute("id", "item-note-note-a");
   await note.getByRole("button", { name: "Edit", exact: true }).click();
   await editor.getByRole("button", { name: "Task", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Edit task", exact: true })).toBeVisible();
-  let saved = (await records(page, "notes")).find(row => row.id === "note-a");
-  expect(saved.status).toBe("archived");
-  expect(saved.triagePreviousStatus).toBe("reference");
-  expect(saved.triagedId).toBeTruthy();
+  const result = page.getByRole("dialog", { name: "Edit task", exact: true });
+  await expect(result.getByRole("button", { name: "Back to Library" })).toBeVisible();
+  expect((await records(page, "notes")).find(row => row.id === "note-a"))
+    .toMatchObject({ status: "archived", triagePreviousStatus: "reference", pinned: true });
   await page.getByRole("button", { name: "Undo conversion", exact: true }).click();
-  await expect(page.locator(".filter-btn")).toHaveText("View: Pinned");
-  await expect(note).toBeVisible();
-  saved = (await records(page, "notes")).find(row => row.id === "note-a");
-  expect(saved.status).toBe("reference");
+  await expect(note).toContainText("Pinned");
+  await expect(page.getByRole("heading", { name: "Ideas", exact: true })).toBeVisible();
+  const saved = (await records(page, "notes")).find(row => row.id === "note-a");
+  expect(saved).toMatchObject({ status: "reference", pinned: true });
+  expect(saved.topicIds).toHaveLength(1);
   expect(saved.triagedId).toBeUndefined();
 });
 
@@ -112,34 +119,28 @@ test("routine Completed means today, survives archive/unarchive, and resets at t
   await expect(page.locator("[id^='item-routine-']")).toHaveCount(2);
 });
 
-test("task Active and Archived views work, completing records history, and permanent deletion clears focus", async ({ page }) => {
-  await seedDatabase(page, legacyFixture(), {});
+test("tasks move between lists, archive, complete with history, and delete", async ({ page }) => {
+  const data = legacyFixture();
+  Object.assign(data.tasks[0], { deadline: undefined, lastPostponedAt: undefined });
+  await seedDatabase(page, data, { tasks: "doing" }); // A view that no longer exists.
   await page.goto("./");
-  await tab(page, "Today").click();
-  await page.getByRole("combobox", { name: "Choose focus task" }).selectOption("task-a");
-  await page.getByRole("button", { name: "Pin", exact: true }).click();
   await tab(page, "Tasks").click();
+  await expect(page.locator(".filter-btn")).toHaveText("View: Open");
   const task = page.locator("#item-task-task-a");
-  await task.getByRole("button", { name: "Edit", exact: true }).click();
   const editor = page.getByRole("dialog", { name: "Edit task", exact: true });
-  await editor.getByRole("button", { name: "Mark Active", exact: true }).click();
-  await editor.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(task).toHaveCount(0);
-  await view(page, "Active");
-  await expect(task).toBeVisible();
-  await tab(page, "Today").click();
-  await expect(page.locator(".today-task-card").filter({ hasText: "Overdue task" })).toBeVisible();
-  await tab(page, "Tasks").click();
+  await expect(page.getByRole("region", { name: /^Next/ }).locator("#item-task-task-a")).toBeVisible();
+  await task.getByRole("button", { name: "Edit", exact: true }).click();
+  await editor.getByRole("combobox", { name: "List" }).selectOption("Now");
+  await editor.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("region", { name: /^Now/ }).locator("#item-task-task-a")).toBeVisible();
   await task.getByRole("button", { name: "Edit", exact: true }).click();
   await editor.getByRole("button", { name: "Archive", exact: true }).click();
   await expect(editor.getByRole("button", { name: "Done", exact: true })).toBeDisabled();
   await editor.getByRole("button", { name: "Close", exact: true }).click();
-  await tab(page, "Today").click();
-  await expect(page.locator(".today-task-card").filter({ hasText: "Overdue task" })).toHaveCount(0);
-  await tab(page, "Tasks").click();
+  await expect(task).toHaveCount(0);
   await view(page, "Archived");
   await task.getByRole("button", { name: "Edit", exact: true }).click();
-  await editor.getByRole("button", { name: "Unarchive to Active", exact: true }).click();
+  await editor.getByRole("button", { name: "Unarchive to Now", exact: true }).click();
   await editor.getByRole("button", { name: "Done", exact: true }).click();
   await view(page, "Completed");
   await expect(task).toBeVisible();
@@ -148,8 +149,5 @@ test("task Active and Archived views work, completing records history, and perma
   page.once("dialog", dialog => dialog.accept());
   await editor.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(task).toHaveCount(0);
-  expect((await records(page, "settings"))[0].focusTaskIds).toEqual([]);
   expect((await records(page, "tasks")).some(row => row.id === "task-a")).toBe(false);
-  await view(page, "All items");
-  await expect(task).toHaveCount(0);
 });

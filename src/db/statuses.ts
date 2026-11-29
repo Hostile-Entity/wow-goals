@@ -9,6 +9,22 @@ export const legacyLifecycle: Record<EntityType, ItemStatus[]> = {
   routine: ["enabled", "paused"],
 };
 
+/** Schema 5 statuses, fixed here so later additions are not accepted in its backups. */
+export const schema5Lifecycle: Record<EntityType, ItemStatus[]> = {
+  note: ["inbox", "reference", "archived"],
+  task: ["open", "doing", "done", "archived"],
+  project: ["planned", "active", "done", "archived"],
+  goal: ["active", "achieved", "archived"],
+  routine: ["enabled", "archived"],
+};
+
+export function hasRetiredStatuses(data: AppStateData): boolean {
+  const retired = (status?: ItemStatus) => !!status && normalizeArchivedStatus(status) !== status;
+  return [data.notes, data.tasks, data.projects, data.goals, data.routines]
+    .some((rows: BaseEntity[]) => rows.some((row) => retired(row.status))) ||
+    data.notes.some((row) => retired(row.triagePreviousStatus));
+}
+
 export const normalizeArchivedStatus = (status: ItemStatus): ItemStatus =>
   status === "processed" || status === "paused" || status === "discarded" ? "archived" : status;
 

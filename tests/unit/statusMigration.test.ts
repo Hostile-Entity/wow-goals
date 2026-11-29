@@ -3,10 +3,11 @@ import { IDBObjectStore } from "fake-indexeddb";
 import { describe, expect, it, vi } from "vitest";
 import { openDatabase, readSnapshot } from "../../src/db";
 import { backupPayload, parseBackup } from "../../src/db/backup";
-import { DB_VERSION, migrateV1 } from "../../src/db/schema";
+import { DB_VERSION, migrateLegacy, migrateV1 } from "../../src/db/schema";
 import { migrateStatuses } from "../../src/db/statuses";
 import { AppStateData } from "../../src/types";
 import { legacyFixture } from "../fixtures/legacy";
+import { readStores } from "../fixtures/stores";
 
 function oldData() {
   const data = migrateV1(legacyFixture() as unknown as AppStateData);
@@ -27,6 +28,7 @@ const canonical = (value: AppStateData) => {
 async function seed(version = 4, schema?: number, indexed = false) {
   const name = `status-upgrade-${crypto.randomUUID()}`;
   const data = oldData();
+  if (schema === DB_VERSION) data.topics = [];
   await new Promise<void>((resolve, reject) => {
     const request = indexedDB.open(name, version);
     request.onupgradeneeded = () => {
@@ -81,16 +83,18 @@ describe("status schema upgrade", () => {
     expect(next.settings).toEqual(before.settings);
   });
 
-  it.each([4, 9])("upgrades physical version %s once, preserving older snapshots and a restorable pre-v5 backup", async version => {
+  it.each([4, 9])("upgrades physical version %s once, preserving older snapshots and a restorable pre-v6 backup", async version => {
     const { name, data } = await seed(version);
     const db = await openDatabase(name);
     expect(db.version).toBe(Math.max(DB_VERSION, version + 1));
     const next = await readSnapshot(db);
-    expect(canonical(next)).toEqual(canonical(migrateStatuses(data)));
+    expect(canonical(next)).toEqual(canonical(migrateLegacy(data, 4)));
     const meta = await metadata(db);
     expect(meta.find(row => row.id === "pre-v4").data).toBe("original interface-upgrade snapshot");
-    expect(canonical(meta.find(row => row.id === "pre-v5").data.data)).toEqual(canonical(data));
-    expect(canonical(parseBackup(meta.find(row => row.id === "pre-v5").data))).toEqual(canonical(next));
+    expect(meta.find(row => row.id === "pre-v5").data).toBe("original status-upgrade snapshot");
+    expect(meta.find(row => row.id === "pre-v6").data.schemaVersion).toBe(4);
+    expect(canonical(meta.find(row => row.id === "pre-v6").data.data)).toEqual(canonical(data));
+    expect(canonical(parseBackup(meta.find(row => row.id === "pre-v6").data))).toEqual(canonical(next));
     expect(meta.find(row => row.id === "status-schema").data).toBe(DB_VERSION);
     const physicalVersion = db.version;
     db.close();
@@ -108,7 +112,7 @@ describe("status schema upgrade", () => {
       const db = await openRaw(name);
       try {
         expect(db.version).toBe(version);
-        expect(canonical(await readSnapshot(db))).toEqual(canonical(data));
+        expect(canonical(await readStores(db))).toEqual(canonical(data));
         expect(await metadata(db)).toEqual([
           { id: "pre-v4", data: "original interface-upgrade snapshot" },
           { id: "pre-v5", data: "original status-upgrade snapshot" },
@@ -159,19 +163,19 @@ describe("status schema upgrade", () => {
     spy.mockRestore();
     const old = await openRaw(name);
     expect(old.version).toBe(4);
-    expect(canonical(await readSnapshot(old))).toEqual(canonical(data));
+    expect(canonical(await readStores(old))).toEqual(canonical(data));
     expect((await metadata(old)).find(row => row.id === "pre-v5").data)
       .toBe("original status-upgrade snapshot");
     old.close();
     const retry = await openDatabase(name);
-    expect(canonical(await readSnapshot(retry))).toEqual(canonical(migrateStatuses(data)));
+    expect(canonical(await readSnapshot(retry))).toEqual(canonical(migrateLegacy(data, 4)));
     retry.close();
   });
 
   it.each([2, 3, 4])("imports schema %s backups without deleting old Trash, Paused, or Archived records", schemaVersion => {
     const data = oldData();
     const before = structuredClone(data);
-    expect(parseBackup({ app: "wow-goals", schemaVersion, data })).toEqual(migrateStatuses(data));
+    expect(parseBackup({ app: "wow-goals", schemaVersion, data })).toEqual(migrateLegacy(data, schemaVersion));
     expect(data).toEqual(before);
     const next = parseBackup({ app: "wow-goals", schemaVersion, data });
     expect(parseBackup(backupPayload(next))).toEqual(next);

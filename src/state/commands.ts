@@ -7,7 +7,7 @@ import {
   ItemStatus,
   Note,
 } from "../types";
-import { entityStores, initialStatus, lifecycle } from "./lifecycle";
+import { entityStores, initialStatus, isOpen, lifecycle } from "./lifecycle";
 import { changeTodo, projectTodos } from "./projectTodos";
 
 export const nowIso = () => new Date().toISOString();
@@ -123,7 +123,7 @@ export function completeTaskCommand(
 ): Change<"tasks" | "completions" | "logs">[] {
   const task = findEntity(records, "task", id);
   if (task.status === "done") return [];
-  if (!["open", "doing"].includes(task.status))
+  if (!isOpen(task))
     throw new Error("Unarchive this task before completing it.");
   return [
     { store: "tasks", row: { ...task, status: "done", updatedAt: nowIso() } },
@@ -184,6 +184,7 @@ export function triageCommand(
         ...note,
         title: draft.title.trim(),
         description: draft.description,
+        topicIds: draft.topicIds,
         triagedTo: to,
         triagedId: destination.row.id,
         triagePreviousStatus: note.status,
@@ -199,7 +200,7 @@ export function triageCommand(
   ];
 }
 export function undoTriageCommand(
-  records: Records<EntityStore<EntityType> | "completions" | "settings">,
+  records: Records<EntityStore<EntityType> | "completions">,
   id: string,
   day: string,
 ): Change<EntityStore<EntityType> | "logs">[] {
@@ -211,7 +212,7 @@ export function undoTriageCommand(
   const destination = findEntity(records, note.triagedTo, note.triagedId);
   if (
     destination.updatedAt !== destination.createdAt ||
-    (note.triagedTo === "task" && records.settings[0]?.focusTaskIds.includes(destination.id)) ||
+    destination.status !== initialStatus[note.triagedTo] ||
     records.tasks.some(
       (task) =>
         task.projectId === destination.id || task.goalId === destination.id,
@@ -225,9 +226,11 @@ export function undoTriageCommand(
     throw new Error(
       "The converted item has been used or changed. It was kept safe; manage it separately instead of undoing.",
     );
+  const previous = note.triagePreviousStatus ?? "inbox";
   const restored = {
     ...note,
-    status: note.triagePreviousStatus ?? "inbox",
+    // A note given a topic after its conversion belongs in the Library.
+    status: previous === "inbox" && note.topicIds.length ? "reference" as const : previous,
     updatedAt: nowIso(),
   };
   delete restored.triagedTo;
@@ -286,7 +289,7 @@ export function projectTodoCommand(
   return changes;
 }
 
-type DeleteWrites = EntityStore<EntityType> | "settings" | "logs";
+type DeleteWrites = EntityStore<EntityType> | "logs";
 export function deleteEntityCommand(
   records: Records<Exclude<DeleteWrites, "logs">>,
   type: EntityType,
@@ -302,15 +305,6 @@ export function deleteEntityCommand(
       occurredDay: day,
     }),
   ];
-  if (type === "task") {
-    const [settings] = records.settings;
-    if (settings.focusTaskIds.includes(id)) {
-      changes.push({
-        store: "settings",
-        row: { ...settings, focusTaskIds: settings.focusTaskIds.filter((taskId) => taskId !== id) },
-      });
-    }
-  }
   function unlink<T extends { id: string; goalId?: string; projectId?: string }>(
     rows: T[], add: (row: T) => void,
   ) {
@@ -329,13 +323,17 @@ export function deleteEntityCommand(
   return changes;
 }
 
-export function captureNote(input: string): Note | undefined {
+/** Notes captured on a topic page go straight to the Library with that topic. */
+export function captureNote(input: string, topicId?: string): Note | undefined {
   const lines = input.replace(/\r\n/g, "\n").split("\n");
   const index = lines.findIndex((line) => line.trim());
   if (index < 0) return;
   return {
     ...base("note", lines[index]),
     description: lines.slice(index + 1).join("\n").trim(),
+    topicIds: topicId ? [topicId] : [],
+    pinned: false,
+    ...(topicId ? { status: "reference" as const } : {}),
   };
 }
 

@@ -6,7 +6,7 @@ import {
   RoutineDraft,
   TaskDraft,
 } from "../state/useAppData";
-import { EntityType, Goal, Note, Project, Task } from "../types";
+import { EntityType, Goal, ItemStatus, Note, Project, Routine, Task } from "../types";
 import { Dialog } from "./Dialog";
 import { EntityActions } from "./EntityActions";
 import { useAction } from "./useAction";
@@ -15,12 +15,18 @@ import { CopyNoteButton } from "./CopyNoteButton";
 import { ConversionContext, ConversionNotice } from "./ConversionNotice";
 import { EntityMetadata } from "./EntityMetadata";
 import { useNoteDescriptionSize } from "./useNoteDescriptionSize";
-import { taskPriorities } from "../state/lifecycle";
+import { isOpen, statusLabel, taskPriorities } from "../state/lifecycle";
+import { taskTitleFrom } from "../state/noteTask";
+import { taskGroup } from "../state/taskGroups";
+import { NoteDraft } from "../state/topics";
+import { addTypedTopic, TopicChoice, TopicPicker } from "./TopicPicker";
 
 interface Props {
   mode: "create" | "edit";
   type: EntityType;
-  entity?: Note | Task | Project | Goal;
+  entity?: Note | Task | Project | Goal | Routine;
+  /** Starts a new task made from a note. */
+  initialTask?: { title: string; sourceNoteId: string };
   goals: AppData["linkableGoals"];
   projects: AppData["linkableProjects"];
   app: AppData;
@@ -28,52 +34,66 @@ interface Props {
   onSaveProject(input: ProjectDraft, revision?: string): Promise<void>;
   onSaveGoal(input: GoalDraft, revision?: string): Promise<void>;
   onSaveRoutine(input: RoutineDraft, revision?: string): Promise<void>;
-  onSaveNote(
-    input: { title: string; description: string },
-    revision?: string,
-  ): Promise<void>;
+  onSaveNote(input: NoteDraft, revision?: string): Promise<Note | undefined>;
   onOpen(type: EntityType, id: string): void;
   onConverted(type: Exclude<EntityType, "note">, id: string, note: Note): void;
   onInboxResolved(id: string): void;
-  onCreateSeparateTask(id: string): void;
   conversion?: ConversionContext;
   close(): void;
 }
-export function EntityEditorModal({
-  mode,
-  type,
-  entity,
-  goals,
-  projects,
-  app,
-  onSaveTask,
-  onSaveProject,
-  onSaveGoal,
-  onSaveRoutine,
-  onSaveNote,
-  onOpen,
-  onConverted,
-  onInboxResolved,
-  onCreateSeparateTask,
-  conversion,
-  close,
-}: Props) {
+
+const taskPlaces = ["doing", "open", "someday"] as const;
+
+export function EntityEditorModal(props: Props) {
+  const {
+    mode,
+    type,
+    entity,
+    initialTask,
+    goals,
+    projects,
+    app,
+    onSaveTask,
+    onSaveProject,
+    onSaveGoal,
+    onSaveRoutine,
+    onSaveNote,
+    onOpen,
+    onConverted,
+    onInboxResolved,
+    conversion,
+    close,
+  } = props;
   const task = entity as Task | undefined;
   const goal = entity as Goal | undefined;
-  const [title, setTitle] = useState(entity?.title ?? "");
-  const [revision] = useState(entity?.updatedAt);
+  const [title, setTitle] = useState(entity?.title ?? initialTask?.title ?? "");
+  const [revision, setRevision] = useState(entity?.updatedAt);
   const [description, setDescription] = useState(entity?.description ?? "");
   const descriptionRef = useRef<HTMLTextAreaElement>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
+  const lastField = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
   const descriptionId = useId();
+  const formId = useId();
   useNoteDescriptionSize(descriptionRef, type === "note");
   const [summary, setSummary] = useState(
     (entity as Project | undefined)?.summary ?? "",
   );
   const [deadline, setDeadline] = useState(task?.deadline ?? "");
-  const [scheduledFor] = useState(task?.scheduledFor ?? "");
+  const [scheduledFor, setScheduledFor] = useState(task?.scheduledFor ?? "");
   const [goalId, setGoalId] = useState(task?.goalId ?? "");
   const [projectId, setProjectId] = useState(task?.projectId ?? "");
   const [priority, setPriority] = useState(task?.priority ?? 2);
+  const [place, setPlace] = useState<ItemStatus>(entity?.status ?? "open");
+  const canPlace = type === "task" && (!entity || isOpen(entity));
+  const shownIn = taskGroup({ status: place, deadline, scheduledFor }, app.logicalDay);
+  const [topics, setTopics] = useState<TopicChoice>({
+    topicIds: type === "note" ? (entity as Note | undefined)?.topicIds ?? [] : [],
+    newTopics: [],
+    typed: "",
+  });
+  // A task being made from this note. The note's own unsaved edits stay here.
+  const [taskTitle, setTaskTitle] = useState<string | null>(null);
+  const [madeTask, setMadeTask] = useState("");
   const [metrics, setMetrics] = useState(
     type === "goal"
       ? (goal?.metrics ?? [
@@ -94,6 +114,8 @@ export function EntityEditorModal({
       goalId,
       projectId,
       priority,
+      place,
+      topics,
       metrics,
       primary,
     }),
@@ -108,6 +130,8 @@ export function EntityEditorModal({
       goalId,
       projectId,
       priority,
+      place,
+      topics,
       metrics,
       primary,
     }) !== initial;
@@ -120,9 +144,14 @@ export function EntityEditorModal({
   async function save(event: FormEvent) {
     event.preventDefault();
     if (!title.trim()) return;
+    let sorted = false;
     await action.run(async () => {
       const common = { title: title.trim(), description };
-      if (type === "note") await onSaveNote(common, revision);
+      if (type === "note") {
+        const { topicIds, newTopics } = addTypedTopic(topics, app.topics);
+        const saved = await onSaveNote({ ...common, topicIds, newTopics }, revision);
+        sorted = entity?.status === "inbox" && saved?.status === "reference";
+      }
       if (type === "task")
         await onSaveTask(
           {
@@ -132,6 +161,8 @@ export function EntityEditorModal({
             goalId: goalId || undefined,
             projectId: projectId || undefined,
             priority,
+            ...(canPlace ? { status: place } : {}),
+            ...(initialTask ? { sourceNoteId: initialTask.sourceNoteId } : {}),
           },
           revision,
         );
@@ -155,7 +186,17 @@ export function EntityEditorModal({
           { ...common, metrics, primaryMetricId: primary },
           revision,
         );
-    }, close);
+    }, () => {
+      if (sorted && entity) onInboxResolved(entity.id);
+      else close();
+    });
+  }
+  function startTask() {
+    const field = lastField.current;
+    const selected = field &&
+      taskTitleFrom(field.value, field.selectionStart ?? 0, field.selectionEnd ?? 0);
+    setMadeTask("");
+    setTaskTitle(selected || title.trim());
   }
   const missingGoal = goalId && !goals.some((row) => row.id === goalId);
   const missingProject =
@@ -165,35 +206,63 @@ export function EntityEditorModal({
     if (note)
       void action.run(
         async () => {
+          const { topicIds, newTopics } = addTypedTopic(topics, app.topics);
           const id = await app.triageNote(
             {
               ...note,
               updatedAt: revision ?? note.updatedAt,
               title,
               description,
+              topicIds,
             },
             to,
+            newTopics,
           );
           onConverted(to, id, note);
         },
       );
   }
+  const sourceNoteId = initialTask?.sourceNoteId ?? (type === "task" ? task?.sourceNoteId : undefined);
+  const sourceNote = app.state.notes.find((row) => row.id === sourceNoteId);
+  const goalField = (
+    <label className="inline-select">
+      <span className="field-label">Goal</span>
+      <select
+        value={goalId}
+        onChange={(e) => setGoalId(e.target.value)}
+      >
+        <option value="">None</option>
+        {missingGoal && (
+          <option value={goalId}>
+            Existing goal (closed or missing)
+          </option>
+        )}
+        {goals.map((row) => (
+          <option key={row.id} value={row.id}>
+            {row.title}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
   return (
+    <>
     <Dialog
       title={`${mode === "create" ? "Create" : "Edit"} ${type}`}
       close={close}
       dirty={dirty}
       busy={action.pending || app.busy}
+      initialFocus={mode === "create" ? titleRef : undefined}
       className={`entity-editor${type === "note" ? " note-editor" : ""}`}
       footer={
-        <button type="submit" form="entity-editor-form" className="button-primary" disabled={!title.trim() || action.pending || app.busy}>
+        <button type="submit" form={formId} className="button-primary" disabled={!title.trim() || action.pending || app.busy}>
           {action.pending ? "Saving…" : "Save"}
         </button>
       }
     >
       <ConversionNotice context={conversion} beforeAction={guard} />
       <form
-        id="entity-editor-form"
+        id={formId}
         className="checklist editor-checklist"
         onSubmit={(event) => void save(event)}
       >
@@ -202,6 +271,8 @@ export function EntityEditorModal({
           <label className="inline-select">
             <span className="field-label">Title</span>
             <input
+              ref={titleRef}
+              onFocus={() => { lastField.current = titleRef.current; }}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               required
@@ -226,6 +297,7 @@ export function EntityEditorModal({
             <textarea
               id={descriptionId}
               ref={descriptionRef}
+              onFocus={() => { lastField.current = descriptionRef.current; }}
               aria-labelledby={type === "note" ? "note-description-label" : undefined}
               aria-describedby={type === "note" ? "note-markdown-hint" : undefined}
               value={description}
@@ -242,8 +314,26 @@ export function EntityEditorModal({
                 <span id="note-markdown-hint" className="meta markdown-hint">
                   Markdown: **bold**, *italic*, lists, [link](url), `code`.
                 </span>
+                {mode === "edit" && (
+                  <button
+                    type="button"
+                    className="make-task-button"
+                    title="Uses the selected text, or the current line"
+                    // Keep the text selected, and the phone keyboard open, when tapped.
+                    onPointerDown={(event) => event.preventDefault()}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={startTask}
+                  >
+                    Make task
+                  </button>
+                )}
                 {mode === "edit" && <CopyNoteButton title={title} description={description} />}
               </div>
+            )}
+            {type === "note" && (
+              <p className="meta make-task-status" role="status">
+                {madeTask && `Task “${madeTask}” added.`}
+              </p>
             )}
           </div>
           {type === "project" && (
@@ -252,6 +342,14 @@ export function EntityEditorModal({
             </p>
           )}
           </fieldset>
+          {type === "note" && (
+            <TopicPicker
+              topics={app.topics}
+              recent={app.recentTopics}
+              value={topics}
+              onChange={setTopics}
+            />
+          )}
           {(type === "task" || type === "project") && <fieldset className="editor-group editor-schedule"><legend>Schedule</legend>
           {(type === "task" || type === "project") && (
             <label className="inline-select">
@@ -266,6 +364,14 @@ export function EntityEditorModal({
           {type === "task" && (
             <>
               <label className="inline-select">
+                <span className="field-label">Planned date</span>
+                <input
+                  type="date"
+                  value={scheduledFor}
+                  onChange={(e) => setScheduledFor(e.target.value)}
+                />
+              </label>
+              <label className="inline-select">
                 <span className="field-label">Priority</span>
                 <select
                   value={priority}
@@ -276,65 +382,81 @@ export function EntityEditorModal({
                   ))}
                 </select>
               </label>
+              {canPlace && (
+                <label className="inline-select">
+                  <span className="field-label">List</span>
+                  <select value={place} onChange={(e) => setPlace(e.target.value as ItemStatus)}>
+                    {taskPlaces.map((status) => (
+                      <option key={status} value={status}>{statusLabel(status)}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {canPlace && shownIn !== statusLabel(place).toLowerCase() && (
+                <p className="meta editor-place-hint">
+                  Its dates show it in {shownIn === "now" ? "Now" : "Next"}. Its saved list doesn’t change.
+                </p>
+              )}
             </>
           )}
           </fieldset>}
-          {(type === "task" || type === "project" || type === "routine") && <fieldset className="editor-group editor-links"><legend>Links</legend>
-          {(type === "task" || type === "project" || type === "routine") && (
-            <label className="inline-select">
-              <span className="field-label">Goal</span>
-              <select
-                value={goalId}
-                onChange={(e) => setGoalId(e.target.value)}
-              >
-                <option value="">None</option>
-                {missingGoal && (
-                  <option value={goalId}>
-                    Existing goal (closed or missing)
-                  </option>
-                )}
-                {goals.map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {row.title}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
           {type === "task" && (
-            <label className="inline-select">
-              <span className="field-label">Project</span>
-              <select
-                value={projectId}
-                onChange={(e) => setProjectId(e.target.value)}
-              >
-                <option value="">None</option>
-                {missingProject && (
-                  <option value={projectId}>
-                    Existing project (completed, archived or missing)
-                  </option>
+            <details className="editor-more">
+              <summary>More</summary>
+              <div className="editor-group">
+                {goalField}
+                <label className="inline-select">
+                  <span className="field-label">Project</span>
+                  <select
+                    value={projectId}
+                    onChange={(e) => setProjectId(e.target.value)}
+                  >
+                    <option value="">None</option>
+                    {missingProject && (
+                      <option value={projectId}>
+                        Existing project (completed, archived or missing)
+                      </option>
+                    )}
+                    {projects.map((row) => (
+                      <option key={row.id} value={row.id}>
+                        {row.title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {projectId && (
+                  <p className="meta">
+                    Task goal links are explicit: selecting a project does not change
+                    the task’s goal.{" "}
+                    {goalId &&
+                    projects.find((project) => project.id === projectId)?.goalId &&
+                    projects.find((project) => project.id === projectId)?.goalId !==
+                      goalId
+                      ? "This task and project link to different goals."
+                      : ""}
+                  </p>
                 )}
-                {projects.map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {row.title}
-                  </option>
-                ))}
-              </select>
-            </label>
+              </div>
+            </details>
           )}
-          {type === "task" && projectId && (
-            <p className="meta">
-              Task goal links are explicit: selecting a project does not change
-              the task’s goal.{" "}
-              {goalId &&
-              projects.find((project) => project.id === projectId)?.goalId &&
-              projects.find((project) => project.id === projectId)?.goalId !==
-                goalId
-                ? "This task and project link to different goals."
-                : ""}
+          {(type === "project" || type === "routine") && (
+            <fieldset className="editor-group"><legend>Links</legend>{goalField}</fieldset>
+          )}
+          {sourceNoteId && (
+            <p className="meta source-note">
+              {!sourceNote ? "The note this task was made from was deleted."
+                : initialTask ? `Linked to the note “${sourceNote.title}”.`
+                  : <>Made from the note{" "}
+                    <button
+                      type="button"
+                      className="browse-link"
+                      onClick={() => { if (guard()) onOpen("note", sourceNote.id); }}
+                    >
+                      {sourceNote.title}
+                    </button>
+                  </>}
             </p>
           )}
-          </fieldset>}
           {type === "goal" && (
             <div className="cards">
               {metrics.map((metric) => (
@@ -469,7 +591,7 @@ export function EntityEditorModal({
           ) : (
             <>
               <h4>Convert to…</h4>
-              <p className="meta">Convert the whole note, or create a separate task and keep the original note.</p>
+              <p className="meta">This converts and archives the whole note.</p>
               <div className="actions">
                 <button
                   disabled={action.pending || !title.trim()}
@@ -494,14 +616,6 @@ export function EntityEditorModal({
                   onClick={() => triage("routine")}
                 >
                   Routine
-                </button>
-                <button
-                  disabled={action.pending || app.busy}
-                  onClick={() => {
-                    if (guard()) onCreateSeparateTask(note.id);
-                  }}
-                >
-                  Create separate task
                 </button>
               </div>
             </>
@@ -535,17 +649,6 @@ export function EntityEditorModal({
               >
                 Snooze
               </button>
-              <button
-                disabled={action.pending}
-                onClick={() => {
-                  if (guard())
-                    void action.run(() => app.toggleFocus(entity.id));
-                }}
-              >
-                {app.settings.focusTaskIds.includes(entity.id)
-                  ? "Unpin focus"
-                  : "Pin to Today"}
-              </button>
             </div>
           )}
           <EntityActions
@@ -553,10 +656,12 @@ export function EntityEditorModal({
             entity={entity}
             app={app}
             beforeAction={guard}
-            statusRevision={type === "note" && entity.status === "inbox" ? revision : undefined}
-            onStatusChanged={(status) => {
-              if (type === "note" && entity.status === "inbox" && (status === "reference" || status === "archived"))
-                onInboxResolved(entity.id);
+            revision={type === "note" ? revision : undefined}
+            onStatusChanged={() => {
+              if (type !== "note") return;
+              if (entity.status === "inbox") onInboxResolved(entity.id);
+              // This view made the change, so it can still save the rest of the note.
+              else setRevision(app.revisionOf("note", entity.id));
             }}
             onDeleted={type === "note" && entity.status === "inbox" ? () => onInboxResolved(entity.id) : undefined}
           />
@@ -564,5 +669,21 @@ export function EntityEditorModal({
         </>
       )}
     </Dialog>
+    {taskTitle !== null && note && (
+      <EntityEditorModal
+        {...props}
+        mode="create"
+        type="task"
+        entity={undefined}
+        conversion={undefined}
+        initialTask={{ title: taskTitle, sourceNoteId: note.id }}
+        onSaveTask={async (input) => {
+          await app.createTask(input);
+          setMadeTask(input.title);
+        }}
+        close={() => setTaskTitle(null)}
+      />
+    )}
+    </>
   );
 }

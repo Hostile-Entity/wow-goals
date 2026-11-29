@@ -38,7 +38,7 @@ test("a week keeps its unsaved reflection, checklist and edit mode through a cro
 
   const other = await context.newPage();
   await other.goto("./");
-  await tab(other, "Notes").click();
+  await tab(other, "Inbox").click();
   await other.getByRole("textbox", { name: "Add a note..." }).fill("Note from another tab");
   await other.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.getByText(/2 untriaged notes/)).toBeVisible();
@@ -53,7 +53,7 @@ test("a week keeps its unsaved reflection, checklist and edit mode through a cro
   const previousReflection = await reflection(page).inputValue();
   expect(previousReflection).not.toBe("Unsaved reflection");
   await page.getByRole("button", { name: "Next", exact: true }).click();
-  await tab(page, "Today").click();
+  await tab(page, "Tasks").click();
   await tab(page, "More").click();
   await expect(reflection(page)).toHaveValue("Unsaved reflection");
   await expect(goalsChecked(page)).toBeChecked();

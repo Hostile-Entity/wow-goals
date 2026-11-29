@@ -1,20 +1,21 @@
 # WowGoals
 
-WowGoals is a mobile-first, local-only personal execution PWA: capture notes → triage → execute tasks/projects and daily routines → review the week.
+WowGoals is a mobile-first, local-only personal execution PWA: capture notes → sort them into topics or turn them into work → do tasks and daily routines → review the week.
 
 ## Current behavior
 
-- **Notes:** Inbox / Pinned / Archived, basic Markdown descriptions, expandable ten-line previews, Copy text with a clipboard fallback, and conversion with safe Undo.
-- **Tasks:** To do / Active / Completed / Archived, visible High / Normal / Low priorities, deadlines independent of planned dates, direct completion, expandable descriptions.
-- **Today:** three pinned focus tasks, other due work without duplicate rows, snooze and daily routine check-ins. Urgent work remains visible despite snooze or archived projects.
+- **Inbox:** quick capture without choosing a topic. The newest notes come first, and editing one doesn't move it. A note's first topic moves it to the Library.
+- **Library:** flat topics, with the most recently active first, each with its own color, page and note box, plus All notes, which hides archived notes unless you change its filter. A note can have several topics. Note editors offer the five most recently active topics on one line, plus any others the note already has; type a name to add another. Select notes in the Inbox or in search to add them to a topic together. Archiving and adding notes in bulk can be undone.
+- **Notes:** basic Markdown with headings, five-line previews that stay open until closed, Copy text, conversion with safe Undo, and Make task, which links a new task to its note.
+- **Tasks:** Now / Next / Someday, with today's routines at the top. A task whose deadline or planned date has arrived appears in Now without changing its saved list. Descriptions have three-line previews. Deadlines and planned dates are independent. Goal and project links are under More in the task editor. Done can be undone.
 - **Projects:** compact summary/count cards; detail popup with the original newline-based checklist, completed items and separate linked Tasks; Complete/Reopen without cascading changes.
 - **Goals:** Active / Completed / Archived, primary metric on cards, quick value updates, full metrics/charts and linked work in details.
 - **Routines:** On / Completed today / Archived views. Daily completion resets at the configured day boundary without removing history.
 - **Review:** actionable prompts, weekly checklist/reflection and stable completion/history days.
-- **Navigation:** Notes, Tasks, Today, Projects, More; More contains Review, Goals and Routines. Entity-specific filters remember your preferences; global search reveals matches without replacing those preferences.
+- **Navigation:** Inbox, Library, Tasks, Projects, More; More contains Review, Goals and Routines. Filters remember your preferences. Search starts with the current screen, matches words in any order, can widen to everything, and never changes your filters.
 - **Safety:** one-time atomic database upgrade, validated atomic JSON restore, pre-upgrade/pre-import safety snapshots, visible save failures and accessible, dirty-protected dialogs.
 - **PWA:** offline shell/assets, manual update handling using installed-worker version, optional sound/themes and date debugging. No account, server, analytics or cloud synchronization.
-- **Interface:** light and WOW themes restored during startup, compact spacing with visible Created/Updated timestamps, and full-height phone editors with an always-reachable Save bar. Archive is reversible; Delete is permanent after confirmation. All items remains available in every category.
+- **Interface:** light and WOW themes restored during startup, compact spacing with visible Created/Updated timestamps, and full-height phone editors with an always-reachable Save bar. New items open with the cursor in the title. Archive is reversible; Delete is permanent after confirmation.
 
 ## Development
 
@@ -56,7 +57,7 @@ Publishes to `https://hostile-entity.github.io/wow-goals/`.
 
 **Before this update, export your existing data to a file.** The new app upgrades the existing IndexedDB once, in one transaction, and keeps an exportable original snapshot. Close old app tabs/windows so they do not block the upgrade. Do not clear browser storage or redeploy the old build after transitioning.
 
-The current schema-5 release and exact one-time status migration are documented in [status update and migration safety](docs/status-update.md).
+The current schema 6 upgrade is documented in [Library update and migration safety](docs/library-update.md). The earlier schema 5 upgrade is documented in [status update and migration safety](docs/status-update.md).
 
 See [the product update and migration notes](docs/product-update.md) for every selected decision, exact mappings, safety behavior and validation scope. Persistent browser storage and a PWA installation are not substitutes for an off-device backup.
 

@@ -168,9 +168,6 @@ export function ProjectDetailModal({
         Linked Tasks ({linked.filter(isOpen).length} open / {linked.length}{" "}
         total)
       </h4>
-      <p className="meta">
-        Linked Tasks are separate from the project checklist, as before.
-      </p>
       <div className="cards">
         {linked.map((task) => (
           <button

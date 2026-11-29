@@ -31,6 +31,18 @@
   --task-due-ink: #674508;
   --task-due-fill: #fcf1d9;
   --task-due-line: #ac864d;
+  --mark-ink: #20332a;
+  --mark-fill: #cfe6d8;
+  --topic-blue: #2563ae;
+  --topic-orange: #b8560f;
+  --topic-green: #2f7a3d;
+  --topic-purple: #7447b0;
+  --topic-red: #b83a3a;
+  --topic-teal: #0f7680;
+  --topic-yellow: #8f6c00;
+  --topic-pink: #b13a7c;
+  --topic-brown: #7a5236;
+  --topic-gray: #5f6b76;
   --ok: var(--wow-green);
   --line: var(--wow-border-soft);
   --radius: 12px;
@@ -82,6 +94,19 @@
   --task-due-ink: #ffe1ab;
   --task-due-fill: #332819;
   --task-due-line: #a88c5f;
+  --mark-ink: #1b1206;
+  --mark-fill: #c1a860;
+  /* Based on the WotLK class colors, which have no teal or gray. */
+  --topic-blue: #3b8eea;
+  --topic-orange: #ff7d0a;
+  --topic-green: #abd473;
+  --topic-purple: #9482c9;
+  --topic-red: #e5485f;
+  --topic-teal: #3fc7b5;
+  --topic-yellow: #fff569;
+  --topic-pink: #f58cba;
+  --topic-brown: #c79c6e;
+  --topic-gray: #b8c0cc;
   --wow-green: #1eff00;
   --wow-shadow-strong: 0 0 18px rgba(0, 0, 0, 0.95);
   --wow-font: Verdana, "Open Sans", Arial, "Helvetica Neue", Helvetica, sans-serif;

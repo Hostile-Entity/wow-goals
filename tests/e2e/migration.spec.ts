@@ -70,11 +70,16 @@ async function snapshot(page: Page, template: AppStateData) {
   }
   return next as unknown as AppStateData;
 }
+// Spelled out, rather than calling the upgrade, so this checks its result.
 const expectedUpgrade = (before: AppStateData) => {
   const next = structuredClone(before);
   for (const key of ["notes", "tasks", "projects", "goals", "routines"] as const)
     for (const row of next[key])
       if (["processed", "paused", "discarded"].includes(row.status)) row.status = "archived";
+  for (const note of next.notes)
+    Object.assign(note, { topicIds: [], pinned: ["saved-note", "note-old"].includes(note.id) });
+  next.tasks.find(task => task.id === "task-a")!.status = "doing";
+  next.settings.focusTaskIds = [];
   return next;
 };
 
@@ -83,26 +88,27 @@ for (const keyless of [false, true]) {
     const before = await seedV4(page, keyless);
     const oldMeta = await records(page, "meta");
     await page.goto("./");
-    await expect(page.getByRole("heading", { name: "Capture & Triage", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Inbox", exact: true })).toBeVisible();
     const after = await snapshot(page, before);
     expect(canonical(after)).toEqual(canonical(expectedUpgrade(before)));
     const meta = await records(page, "meta");
     for (const row of oldMeta) expect(meta.find(saved => saved.id === row.id)).toEqual(row);
-    const safety = meta.find(row => row.id === "pre-v5");
+    const safety = meta.find(row => row.id === "pre-v6");
     expect(safety.data.schemaVersion).toBe(4);
     expect(canonical(safety.data.data)).toEqual(canonical(before));
-    expect(canonical(parseBackup(safety.data))).toEqual(canonical(after));
+    expect(canonical(parseBackup(safety.data))).toEqual(canonical({ ...after, topics: [] }));
+    expect(await records(page, "topics")).toEqual([]);
     expect(meta.find(row => row.id === "status-schema").data).toBe(DB_VERSION);
 
     await page.getByRole("button", { name: "Open app settings" }).click();
     const settings = page.getByRole("dialog", { name: "App Settings", exact: true });
     await settings.getByText("One-time transition and restore safety", { exact: true }).click();
     const download = page.waitForEvent("download");
-    await settings.getByRole("button", { name: "Export pre-status-upgrade data", exact: true }).click();
+    await settings.getByRole("button", { name: "Export pre-Library-upgrade data", exact: true }).click();
     const file = await download;
     expect(JSON.parse(await readFile((await file.path())!, "utf8"))).toEqual(safety.data);
     await settings.getByRole("button", { name: "Close", exact: true }).click();
-    await tab(page, "Notes").click();
+    await tab(page, "Inbox").click();
     await page.locator("#item-note-note-a").getByRole("button", { name: "Edit", exact: true }).click();
     const editor = page.getByRole("dialog", { name: "Edit note", exact: true });
     await editor.getByRole("textbox", { name: "Title", exact: true }).fill("Edited after the one-time upgrade");
@@ -114,7 +120,7 @@ for (const keyless of [false, true]) {
       };
     });
     await page.reload();
-    await expect(page.getByRole("heading", { name: "Capture & Triage", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Inbox", exact: true })).toBeVisible();
     expect(canonical(await snapshot(page, before))).toEqual(canonical(edited));
     expect(await records(page, "meta")).toEqual(meta);
   });
@@ -128,7 +134,7 @@ for (const version of [DB_VERSION - 1, DB_VERSION + 1]) {
     await expect(page.getByRole("alert")).toContainText("newer WowGoals schema");
     await page.getByRole("button", { name: "Retry opening data", exact: true }).click();
     await expect(page.getByRole("alert")).toContainText("newer WowGoals schema");
-    await expect(page.getByRole("heading", { name: "Capture & Triage", exact: true })).not.toBeVisible();
+    await expect(page.getByRole("heading", { name: "Inbox", exact: true })).not.toBeVisible();
     expect(canonical(await snapshot(page, before))).toEqual(canonical(before));
     expect(await records(page, "meta")).toEqual(oldMeta);
     expect(await records(page, "future-only")).toEqual(["future record"]);
@@ -168,7 +174,7 @@ test("a late v4 upgrade quota failure leaves the complete original database inta
   expect(version).toBe(4);
   await page.evaluate(() => { (window as any).__failMigration = false; });
   await page.getByRole("button", { name: "Retry opening data", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Capture & Triage", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Inbox", exact: true })).toBeVisible();
   expect(canonical(await snapshot(page, before))).toEqual(canonical(expectedUpgrade(before)));
-  expect(canonical((await records(page, "meta")).find(row => row.id === "pre-v5").data.data)).toEqual(canonical(before));
+  expect(canonical((await records(page, "meta")).find(row => row.id === "pre-v6").data.data)).toEqual(canonical(before));
 });

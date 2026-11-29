@@ -52,12 +52,59 @@
   gap: 6px;
 }
 
+.search-tools,
+.selection-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.search-tools {
+  margin-bottom: var(--space-section);
+}
+
+.sticky-head .selection-bar {
+  justify-content: flex-end;
+}
+
+.select-item {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: var(--button-height);
+  cursor: pointer;
+}
+
+:is(.select-item, .search-result-select) input {
+  width: 22px;
+  height: 22px;
+  min-height: 22px;
+  flex: 0 0 auto;
+  margin: 0;
+  accent-color: var(--accent-2);
+}
+
 .search-result-card {
   width: 100%;
   text-align: left;
   display: grid;
   gap: 2px;
   padding: 7px 8px;
+}
+
+.search-result-select {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.search-result-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .search-result-type {
@@ -79,8 +126,8 @@
 }
 
 mark {
-  background: color-mix(in srgb, var(--wow-gold) 78%, #000);
-  color: #1b1206;
+  background: var(--mark-fill);
+  color: var(--mark-ink);
   border-radius: 4px;
   padding: 0 2px;
 }
@@ -148,7 +195,7 @@ dialog.modal::backdrop { background: rgba(3, 6, 9, .86); }
 .modal-body section > :is(h3, h4, p):first-child { margin-top: 0; }
 .modal button { min-height: var(--button-height); }
 .modal input:not([type=checkbox]), .modal select { min-height: 44px; }
-button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, [role=button]:focus-visible { outline: 3px solid var(--accent-2); outline-offset: 3px; }
+button:focus-visible, summary:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, [role=button]:focus-visible { outline: 3px solid var(--accent-2); outline-offset: 3px; }
 
 button.browse-link {
   border: 0;
@@ -295,6 +342,8 @@ dialog:is(.entity-editor, .entity-detail) {
   gap: 6px;
 }
 
+.item-card { scroll-margin-block: 64px calc(var(--tabs-height) + var(--notes-composer-live-height) + 16px); }
+
 .card-footer-left {
   margin-top: var(--space-row);
   gap: var(--space-row);
@@ -328,11 +377,13 @@ dialog:is(.entity-editor, .entity-detail) {
 }
 
 .description-toggle {
+  position: relative;
   display: block;
   width: fit-content;
   max-width: 100%;
-  margin-top: 4px;
-  padding: 4px 12px;
+  min-height: 24px;
+  margin: 0;
+  padding: 0 12px;
   border: 0;
   border-radius: 0;
   background: none;
@@ -342,7 +393,25 @@ dialog:is(.entity-editor, .entity-detail) {
   text-align: center;
 }
 
-:root[data-theme] button.description-toggle:hover {
+/* Easier to tap, without taking more space or covering links in the text above. */
+.description-toggle::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 -6px;
+}
+
+/* Show less stays on screen while reading. It needs its own background there. */
+.description-toggle.is-floating {
+  position: sticky;
+  bottom: 8px;
+  z-index: 2;
+  border: 1px solid var(--button-border);
+  border-radius: 7px;
+  background: var(--button-bg);
+  box-shadow: var(--button-shadow);
+}
+
+:root[data-theme] button.description-toggle:not(.is-floating):hover {
   background: none;
   color: var(--description-toggle-color, var(--wow-text-muted));
   box-shadow: none;
@@ -361,6 +430,19 @@ dialog:is(.entity-editor, .entity-detail) {
 .note-markdown :is(p, ul, ol, pre, blockquote) {
   margin: 0;
 }
+
+.note-markdown :is(h1, h2, h3, h4, h5, h6) {
+  margin: .35em 0 .15em;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: 0;
+  color: var(--accent-2);
+}
+
+.note-markdown > :first-child { margin-top: 0; }
+.note-markdown h1 { font-size: 1.25rem; }
+.note-markdown h2 { font-size: 1.12rem; }
 
 .note-markdown p {
   white-space: pre-wrap;
@@ -393,3 +475,159 @@ dialog:is(.entity-editor, .entity-detail) {
 .note-markdown pre {
   white-space: pre-wrap;
 }
+
+.topic-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.topic-chips button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+/* Short names keep their full width, and longer ones share what is left. */
+.topic-chips.is-one-line {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, auto);
+  justify-content: start;
+  gap: 4px;
+}
+
+.is-one-line .topic-chip {
+  position: relative;
+  min-width: 0;
+  padding-inline: 4px;
+  font-size: .8rem;
+}
+
+.is-one-line .topic-chip-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* On the corner, so selecting a topic leaves its name just as readable. */
+.is-one-line .topic-chip-check {
+  position: absolute;
+  top: -6px;
+  right: -4px;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--topic-color);
+  border-radius: 50%;
+  background: var(--panel);
+  font-size: .65rem;
+  line-height: 14px;
+  text-align: center;
+}
+
+.topic-form {
+  display: grid;
+  gap: var(--space-section);
+}
+
+.topic-form .inline-select { font-size: .85rem; }
+.topic-form input { font-size: 16px; }
+
+.modal form.row { margin-bottom: 0; }
+
+/* A section heading that opens and closes. */
+.section-toggle {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--muted);
+  font-size: 1rem;
+  font-weight: 700;
+  text-align: start;
+  cursor: pointer;
+}
+
+button.section-toggle::before { content: "▸ " / ""; }
+button.section-toggle[aria-expanded="true"]::before { content: "▾ " / ""; }
+
+:root[data-theme] button.section-toggle:hover {
+  background: none;
+  color: var(--accent-2);
+  transform: none;
+}
+
+/* Topic text keeps the theme color, so every topic color stays readable. */
+.topic-tone-blue { --topic-color: var(--topic-blue); }
+.topic-tone-orange { --topic-color: var(--topic-orange); }
+.topic-tone-green { --topic-color: var(--topic-green); }
+.topic-tone-purple { --topic-color: var(--topic-purple); }
+.topic-tone-red { --topic-color: var(--topic-red); }
+.topic-tone-teal { --topic-color: var(--topic-teal); }
+.topic-tone-yellow { --topic-color: var(--topic-yellow); }
+.topic-tone-pink { --topic-color: var(--topic-pink); }
+.topic-tone-brown { --topic-color: var(--topic-brown); }
+.topic-tone-gray { --topic-color: var(--topic-gray); }
+
+.topic-tone { --topic-tint: color-mix(in srgb, var(--topic-color) 16%, var(--panel)); }
+
+:root[data-theme] .topic-chip.topic-tone,
+:root[data-theme] .topic-label.topic-tone {
+  border: 1px solid var(--topic-color);
+  color: var(--text);
+  background: var(--topic-tint);
+}
+
+:root[data-theme] .topic-chip.topic-tone:is(.active, :hover) {
+  background: color-mix(in srgb, var(--topic-color) 30%, var(--panel));
+}
+
+:root[data-theme] .topic-chip.topic-tone.active {
+  box-shadow: inset 0 0 0 1px var(--topic-color);
+}
+
+.topic-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-row);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.topic-label {
+  max-width: 100%;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: .75rem;
+  overflow-wrap: anywhere;
+}
+
+.topic-colors { min-width: 0; margin: 0; padding: 0; border: 0; }
+.topic-colors legend { padding: 0; margin-bottom: var(--space-heading); color: var(--muted); font-size: .85rem; }
+
+.topic-swatches {
+  display: grid;
+  grid-template-columns: repeat(5, 44px);
+  gap: 10px;
+}
+
+.topic-swatches .topic-swatch {
+  appearance: none;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 3px solid var(--panel);
+  border-radius: 50%;
+  background: var(--topic-color);
+  cursor: pointer;
+}
+
+.topic-swatch:checked { box-shadow: 0 0 0 2px var(--text); }
+.topic-swatch:focus-visible { outline-offset: 4px; }

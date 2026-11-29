@@ -12,7 +12,7 @@ test("Notes stays readable and editable when the Markdown download fails", async
   await page.route(/\/assets\/(?:NotesTab|NoteMarkdown)-[^/]+\.js$/, (route) => route.abort());
 
   await page.goto("./");
-  await tab(page, "Notes").click();
+  await tab(page, "Inbox").click();
   await failed;
   const note = page.locator("#item-note-note-a");
   await expect(note.getByText("Saved message")).toBeVisible();

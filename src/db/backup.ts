@@ -1,13 +1,20 @@
 import { AppStateData, EntityType } from "../types";
 import { entityStores, lifecycle } from "../state/lifecycle";
-import { dataStores, DB_VERSION, migrateLegacy } from "./schema";
-import { legacyLifecycle } from "./statuses";
+import { isTopicColor } from "../state/topicColors";
+import { topicKey } from "../state/topicNames";
+import { dataStores, DB_VERSION, inferSchema, migrateLegacy } from "./schema";
+import { legacyLifecycle, schema5Lifecycle } from "./statuses";
 
 export const backupPayload = (data: AppStateData) => ({
   app: "wow-goals" as const,
   schemaVersion: DB_VERSION,
   exportedAt: new Date().toISOString(),
   data,
+});
+/** Safety copies made before schema 6 were not labelled with their schema. */
+export const safetyCopyPayload = (data: AppStateData, schema = inferSchema(data)) => ({
+  ...backupPayload(data),
+  schemaVersion: schema,
 });
 const object = (value: unknown): value is Record<string, any> =>
   !!value && typeof value === "object" && !Array.isArray(value);
@@ -39,12 +46,14 @@ function validateBackup(raw: unknown): { data: AppStateData; version: number } {
   if (
     !object(raw) ||
     raw.app !== "wow-goals" ||
-    ![1, 2, 3, 4, DB_VERSION].includes(raw.schemaVersion) ||
+    ![1, 2, 3, 4, 5, DB_VERSION].includes(raw.schemaVersion) ||
     !object(raw.data)
   )
     fail("wrong app or unsupported schema");
   const data = raw.data;
   for (const store of dataStores) {
+    // Migration adds the empty list to older backups.
+    if (store === "topics" && raw.schemaVersion < 6) continue;
     if (!Array.isArray(data[store])) fail(`missing ${store}`);
     const ids = new Set();
     for (const row of data[store]) {
@@ -53,6 +62,12 @@ function validateBackup(raw: unknown): { data: AppStateData; version: number } {
       ids.add(row.id);
     }
   }
+  const allowedStatuses = (type: EntityType): string[] =>
+    raw.schemaVersion === 1
+      ? ["active", "in_progress", "completed", "discarded"]
+      : raw.schemaVersion < 5
+        ? [...legacyLifecycle[type], "discarded"]
+        : raw.schemaVersion === 5 ? schema5Lifecycle[type] : lifecycle[type];
   for (const type of Object.keys(entityStores) as EntityType[])
     for (const row of data[entityStores[type]]) {
       if (
@@ -61,13 +76,7 @@ function validateBackup(raw: unknown): { data: AppStateData; version: number } {
         !dateTime(row.updatedAt)
       )
         fail(`${type} has invalid text/timestamps`);
-      const statuses =
-        raw.schemaVersion === 1
-          ? ["active", "in_progress", "completed", "discarded"]
-          : raw.schemaVersion < 5
-            ? [...legacyLifecycle[type], "discarded"]
-            : lifecycle[type];
-      if (!statuses.includes(row.status)) fail(`${type} has invalid status`);
+      if (!allowedStatuses(type).includes(row.status)) fail(`${type} has invalid status`);
       if (row.deadline !== undefined && !day(row.deadline))
         fail("invalid deadline");
       if (type === "project" && raw.schemaVersion >= 2 && !text(row.summary))
@@ -75,6 +84,7 @@ function validateBackup(raw: unknown): { data: AppStateData; version: number } {
       if (row.completedAt !== undefined && !dateTime(row.completedAt))
         fail("invalid completion timestamp");
     }
+  if (raw.schemaVersion >= 6) validateTopics(data);
   for (const note of data.notes) {
     if (
       note.triagedTo !== undefined &&
@@ -89,7 +99,7 @@ function validateBackup(raw: unknown): { data: AppStateData; version: number } {
       note.triagePreviousStatus !== undefined &&
       !(raw.schemaVersion < 5
         ? [...legacyLifecycle.note, "discarded"]
-        : lifecycle.note).includes(note.triagePreviousStatus)
+        : schema5Lifecycle.note).includes(note.triagePreviousStatus)
     )
       fail("invalid conversion provenance");
   }
@@ -104,6 +114,8 @@ function validateBackup(raw: unknown): { data: AppStateData; version: number } {
       fail("invalid task priority/counter");
     if (task.scheduledFor !== undefined && !day(task.scheduledFor))
       fail("invalid scheduled date");
+    if (raw.schemaVersion >= 6 && task.sourceNoteId !== undefined && !text(task.sourceNoteId))
+      fail("invalid source note reference");
     if (
       task.legacyPriority !== undefined &&
       (!Number.isInteger(task.legacyPriority) || task.legacyPriority < 1)
@@ -196,10 +208,40 @@ function validateBackup(raw: unknown): { data: AppStateData; version: number } {
   return { data: data as AppStateData, version: raw.schemaVersion };
 }
 
+function validateTopics(data: Record<string, any>) {
+  const names = new Set<string>();
+  for (const topic of data.topics) {
+    if (!text(topic.name) || !dateTime(topic.createdAt) || !dateTime(topic.updatedAt))
+      fail("topic has an invalid name/timestamps");
+    // Optional: topics saved before colors existed don't have one.
+    if (topic.color !== undefined && !isTopicColor(topic.color))
+      fail("topic has an invalid color");
+    const key = topicKey(topic.name);
+    if (!key || names.has(key)) fail("topic has a blank or duplicate name");
+    names.add(key);
+  }
+  for (const note of data.notes) {
+    // Unknown topic IDs are kept, like other links to missing items.
+    if (
+      !Array.isArray(note.topicIds) ||
+      !note.topicIds.every(text) ||
+      new Set(note.topicIds).size !== note.topicIds.length
+    )
+      fail("note has invalid topics");
+    if (typeof note.pinned !== "boolean") fail("note has an invalid pin");
+  }
+}
+
 export function danglingReferences(data: AppStateData): number {
   const goals = new Set(data.goals.map((item) => item.id));
   const projects = new Set(data.projects.map((item) => item.id));
+  const topics = new Set(data.topics.map((item) => item.id));
+  const notes = new Set(data.notes.map((item) => item.id));
   let count = 0;
+  for (const note of data.notes)
+    count += note.topicIds.filter((id) => !topics.has(id)).length;
+  for (const task of data.tasks)
+    if (task.sourceNoteId && !notes.has(task.sourceNoteId)) count++;
   for (const rows of [data.tasks, data.projects, data.routines])
     for (const row of rows)
       if (row.goalId && !goals.has(row.goalId)) count++;

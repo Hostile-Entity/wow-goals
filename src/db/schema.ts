@@ -1,10 +1,12 @@
 import { AppSettings, AppStateData, ItemStatus } from "../types";
-import { mapChangedRows, migrateStatuses, normalizeArchivedStatus } from "./statuses";
+import { logicalDayAt } from "./days";
+import { hasRetiredStatuses, mapChangedRows, migrateStatuses, normalizeArchivedStatus } from "./statuses";
 
 export const DB_NAME = "wow-goals-db";
-export const DB_VERSION = 5;
+export const DB_VERSION = 6;
 export const dataStores = [
   "notes",
+  "topics",
   "tasks",
   "projects",
   "goals",
@@ -25,6 +27,7 @@ export const defaultSettings: AppSettings = {
 };
 export const emptyData = (): AppStateData => ({
   notes: [],
+  topics: [],
   tasks: [],
   projects: [],
   goals: [],
@@ -124,9 +127,44 @@ function migrateV1Rows(data: AppStateData, current: boolean): AppStateData {
   };
 }
 
+/**
+ * v5 -> v6: Pinned notes become pinned Library notes and Focus tasks move to Now.
+ * Never run this on schema 6 data: it would pin every Library note.
+ */
+export function migrateV5(data: AppStateData, now = Date.now()): AppStateData {
+  const focused = new Set(data.settings.focusTaskIds);
+  const day = logicalDayAt(now, data.settings);
+  return {
+    ...data,
+    topics: [],
+    notes: data.notes.map((row) => ({
+      ...row,
+      topicIds: [],
+      // A converted note needs its pin back if its conversion is undone.
+      pinned: row.status === "reference" ||
+        (!!row.triagedTo && row.triagePreviousStatus === "reference"),
+    })),
+    tasks: mapChangedRows(data.tasks, (row) =>
+      focused.has(row.id) && row.status === "open" &&
+      !(row.scheduledFor && row.scheduledFor > day)
+        ? { ...row, status: "doing" } : row),
+    settings: focused.size ? { ...data.settings, focusTaskIds: [] } : data.settings,
+  };
+}
+
+/** Identify unlabelled v2–v6 data. Schema 4 data without retired statuses is valid as 5. */
+export function inferSchema(data: AppStateData): number {
+  if (data.topics?.length || data.notes.some((row) => Array.isArray(row.topicIds))) return DB_VERSION;
+  const density: string | undefined = data.settings.listDensity;
+  if (density === undefined) return 2;
+  if (density !== "comfortable") return 3;
+  return hasRetiredStatuses(data) ? 4 : 5;
+}
+
 /** Build one copy-on-write migration result, keeping the recovery data intact. */
-export function migrateLegacy(data: AppStateData, version: number): AppStateData {
-  if (version === 1) return migrateV1Rows(data, true);
-  if (version === 2 || version === 3) return migrateStatuses(migrateV2(data));
-  return version === 4 ? migrateStatuses(data) : data;
+export function migrateLegacy(data: AppStateData, version: number, now?: number): AppStateData {
+  if (version >= DB_VERSION) return data;
+  return migrateV5(
+    version === 1 ? migrateV1Rows(data, true) : migrateStatuses(migrateV2(data)), now,
+  );
 }

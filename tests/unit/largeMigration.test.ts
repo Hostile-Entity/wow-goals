@@ -44,7 +44,7 @@ it("preserves a large keyless v1 database and its original safety export", async
       req.onerror = () => reject(req.error);
     });
     const [saved, audit, snapshot] = await Promise.all([
-      get("pre-v5"), get("migration"), readSnapshot(db),
+      get("pre-v6"), get("migration"), readSnapshot(db),
     ]);
     const byId = <T extends { id: string }>(rows: T[]) =>
       [...rows].sort((a, b) => a.id.localeCompare(b.id));

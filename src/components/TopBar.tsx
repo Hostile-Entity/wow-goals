@@ -9,7 +9,7 @@ export function TopBar({ logicalDay, onOpenSearch, onOpenSettings }: TopBarProps
     <header className="topbar">
       <div className="meta">{logicalDay}</div>
       <div className="topbar-actions">
-        <button className="settings-btn" onClick={onOpenSearch} aria-label="Search all items">
+        <button className="settings-btn" onClick={onOpenSearch}>
           Search
         </button>
         <button className="settings-btn" onClick={onOpenSettings} aria-label="Open app settings">

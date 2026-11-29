@@ -1,17 +1,19 @@
-import type { AppSettings, AppStateData } from "../types";
+import type { AppStateData } from "../types";
 import {
   dataStores,
   DB_NAME,
   DB_VERSION,
   emptyData,
+  inferSchema,
   migrateLegacy,
-  migrateV2,
 } from "./schema";
-import { migrateStatuses } from "./statuses";
+import { dayStringFromDate, logicalDayAt, toDayString } from "./days";
 import type { Change, Mutation, Records, StoreMap, StoreName, StoreRead } from "./records";
+export { logicalDayAt, toDayString } from "./days";
 export type { Change, Mutation, PutChange, Records, StoreMap, StoreName, StoreRead } from "./records";
 const REQUIRED_STORES: StoreName[] = [
   "notes",
+  "topics",
   "tasks",
   "projects",
   "goals",
@@ -27,22 +29,6 @@ let dbPromise: Promise<IDBDatabase> | null = null;
 
 export function uid(prefix: string): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 9)}${Date.now().toString(36)}`;
-}
-
-function dayStringFromDate(date: Date): string {
-  const yyyy = date.getFullYear();
-  const mm = String(date.getMonth() + 1).padStart(2, "0");
-  const dd = String(date.getDate()).padStart(2, "0");
-  return `${yyyy}-${mm}-${dd}`;
-}
-
-export function toDayString(iso?: string, dayStartHour = 0): string {
-  const d = iso ? new Date(iso) : new Date();
-  if (Number.isNaN(d.getTime())) return dayStringFromDate(new Date());
-  if (dayStartHour > 0 && d.getHours() < dayStartHour) {
-    d.setDate(d.getDate() - 1);
-  }
-  return dayStringFromDate(d);
 }
 
 export function addDays(day: string, delta: number): string {
@@ -144,45 +130,29 @@ function openAtVersion(name: string, version?: number): Promise<IDBDatabase> {
     };
     request.onupgradeneeded = (event) => {
       const db = request.result;
-      const wasV2 = db.objectStoreNames.contains("meta");
       const tx = request.transaction!;
-      const migrate = () =>
-        migrateDatabase(db, tx, event.oldVersion, wasV2, (error) => {
-          migrationError = error;
-          tx.abort();
-        });
-      if (!wasV2) {
-        migrate();
+      const fail = (error: unknown) => {
+        migrationError = error;
+        tx.abort();
+      };
+      if (event.oldVersion === 0) {
+        createDatabase(db, tx);
+        return;
+      }
+      // The topics store is only ever created together with schema 6, so it
+      // identifies current data even if the marker is missing.
+      const fallback = db.objectStoreNames.contains("topics") ? DB_VERSION : undefined;
+      if (!db.objectStoreNames.contains("meta")) {
+        upgradeDatabase(db, tx, fallback ?? 1, fail);
         return;
       }
       // A logical schema can be newer even when the physical version is not.
       // Check it inside the upgrade transaction, before creating or writing stores.
       const schema = tx.objectStore("meta").get("status-schema");
       schema.onsuccess = () => {
-        migrationError = newerSchemaError(schema.result?.data);
-        if (migrationError) {
-          tx.abort();
-        } else if (
-          schema.result?.data === DB_VERSION &&
-          REQUIRED_STORES.every((store) => db.objectStoreNames.contains(store))
-        ) {
-          const settings = tx.objectStore("settings").get("settings");
-          settings.onsuccess = () => {
-            if (settings.result && settings.result.listDensity !== "comfortable") {
-              migrate();
-              return;
-            }
-            try {
-              // Index-only physical upgrades must not rewrite records or backups.
-              ensureIndexes(tx);
-            } catch (error) {
-              migrationError = error;
-              tx.abort();
-            }
-          };
-        } else {
-          migrate();
-        }
+        const error = newerSchemaError(schema.result?.data);
+        if (error) fail(error);
+        else upgradeDatabase(db, tx, schema.result?.data ?? fallback, fail);
       };
     };
     request.onsuccess = () => {
@@ -237,89 +207,107 @@ function openAtVersion(name: string, version?: number): Promise<IDBDatabase> {
   });
 }
 
-function migrateDatabase(
+function createDatabase(db: IDBDatabase, tx: IDBTransaction) {
+  ensureStores(db);
+  ensureIndexes(tx);
+  tx.objectStore("settings").put(emptyData().settings);
+  tx.objectStore("meta").put({ id: "status-schema", data: DB_VERSION });
+}
+
+/** Schema is undefined for v2–v5 data without a marker; its rows identify it. */
+function upgradeDatabase(
   db: IDBDatabase,
   tx: IDBTransaction,
-  oldVersion: number,
-  wasV2: boolean,
+  schema: number | undefined,
   fail: (error: unknown) => void,
 ): void {
   try {
     ensureStores(db);
     ensureIndexes(tx);
-    if (oldVersion === 0) {
-      tx.objectStore("settings").put(emptyData().settings);
-      tx.objectStore("meta").put({ id: "status-schema", data: DB_VERSION });
-      return;
-    }
-    // Read the pre-upgrade snapshot and perform every migration write in this
-    // versionchange transaction. Any failure rolls back both version and data.
-    readSnapshotInTransaction(tx, (snapshot, hadSettings) => {
-      try {
-        const next = wasV2 ? migrateStatuses(migrateV2(snapshot)) : migrateLegacy(snapshot, 1);
-        const previousSchema = !wasV2 ? 1
-          : !("listDensity" in snapshot.settings) ? 2
-            : (snapshot.settings.listDensity as string) === "compact" ? 3 : 4;
-        const meta = tx.objectStore("meta");
-        put(meta, {
-          id: "pre-v5",
-          at: new Date().toISOString(),
-          data: {
-            app: "wow-goals",
-            schemaVersion: previousSchema,
-            data: snapshot,
-          },
-        });
-        // Keep older safety snapshots intact when only statuses are changing.
-        if (!wasV2 || snapshot.settings.listDensity !== "comfortable") {
-          put(meta, {
-            id: "pre-v4",
-            at: new Date().toISOString(),
-            data: { app: "wow-goals", schemaVersion: wasV2 ? ("listDensity" in snapshot.settings ? 3 : 2) : 1, data: snapshot },
-          });
-        }
-        if (!wasV2) {
-          const priorities = new Map<string, number>();
-          for (const task of next.tasks) {
-            if (!priorities.has(task.id)) priorities.set(task.id, task.priority);
-          }
-          put(meta, {
-            id: "pre-v2",
-            at: new Date().toISOString(),
-            data: { app: "wow-goals", schemaVersion: 1, data: snapshot },
-          });
-          put(meta, {
-            id: "migration",
-            at: new Date().toISOString(),
-            data: {
-              priorities: snapshot.tasks.map((task) => ({
-                id: task.id,
-                from: task.priority,
-                to: priorities.get(task.id),
-              })),
-            },
-          });
-        }
-        for (const storeName of dataStores) {
-          const original = snapshot[storeName];
-          const updated = next[storeName];
-          if (original === updated) continue;
-          const store = tx.objectStore(storeName);
-          // Migration never reorders rows. Shared references were not changed.
-          updated.forEach((row, index) => {
-            if (row !== original[index]) put(store, row);
-          });
-        }
-        if (!hadSettings || next.settings !== snapshot.settings)
-          put(tx.objectStore("settings"), next.settings);
-        put(meta, { id: "status-schema", data: DB_VERSION });
-      } catch (error) {
-        fail(error);
-      }
-    });
+    // Current data must never be migrated again: that would, for example, pin
+    // every Library note and replace the original pre-v6 safety copy.
+    if (schema === DB_VERSION) repairCurrentData(tx, fail);
+    else migrateData(tx, schema, fail);
   } catch (error) {
     fail(error);
   }
+}
+
+/** Restore the marker and settings without touching records or safety copies. */
+function repairCurrentData(tx: IDBTransaction, fail: (error: unknown) => void) {
+  const meta = tx.objectStore("meta");
+  const settings = tx.objectStore("settings");
+  const marker = meta.get("status-schema");
+  const saved = settings.get("settings");
+  saved.onsuccess = () => {
+    try {
+      if (saved.result?.listDensity !== "comfortable")
+        put(settings, { ...emptyData().settings, ...saved.result, listDensity: "comfortable" });
+      if (marker.result?.data !== DB_VERSION)
+        put(meta, { id: "status-schema", data: DB_VERSION });
+    } catch (error) {
+      fail(error);
+    }
+  };
+}
+
+function migrateData(
+  tx: IDBTransaction,
+  schema: number | undefined,
+  fail: (error: unknown) => void,
+) {
+  // Read the pre-upgrade snapshot and perform every migration write in this
+  // versionchange transaction. Any failure rolls back both version and data.
+  readSnapshotInTransaction(tx, (snapshot, hadSettings) => {
+    try {
+      const previousSchema = schema ?? inferSchema(snapshot);
+      const next = migrateLegacy(snapshot, previousSchema);
+      // Older schemas had no topics; keep the safety copy exactly as it was.
+      const { topics: _topics, ...original } = snapshot;
+      const meta = tx.objectStore("meta");
+      const saveCopy = (id: string) => put(meta, {
+        id,
+        at: new Date().toISOString(),
+        data: { app: "wow-goals", schemaVersion: previousSchema, data: original },
+      });
+      saveCopy("pre-v6");
+      // Keep older safety snapshots intact when their upgrade isn't running.
+      if (previousSchema < 4) saveCopy("pre-v4");
+      if (previousSchema === 1) {
+        saveCopy("pre-v2");
+        const priorities = new Map<string, number>();
+        for (const task of next.tasks) {
+          if (!priorities.has(task.id)) priorities.set(task.id, task.priority);
+        }
+        put(meta, {
+          id: "migration",
+          at: new Date().toISOString(),
+          data: {
+            priorities: snapshot.tasks.map((task) => ({
+              id: task.id,
+              from: task.priority,
+              to: priorities.get(task.id),
+            })),
+          },
+        });
+      }
+      for (const storeName of dataStores) {
+        const before = snapshot[storeName];
+        const updated = next[storeName];
+        if (before === updated) continue;
+        const store = tx.objectStore(storeName);
+        // Migration never reorders rows. Shared references were not changed.
+        updated.forEach((row, index) => {
+          if (row !== before[index]) put(store, row);
+        });
+      }
+      if (!hadSettings || next.settings !== snapshot.settings)
+        put(tx.objectStore("settings"), next.settings);
+      put(meta, { id: "status-schema", data: DB_VERSION });
+    } catch (error) {
+      fail(error);
+    }
+  });
 }
 
 export async function openDb(): Promise<IDBDatabase> {
@@ -506,13 +494,7 @@ export function mutateDatabase<
 }
 
 export type AppStore = keyof AppStateData;
-export const coreStores = ["notes", "tasks", "projects", "goals", "routines", "settings"] as const;
-
-export function logicalDayAt(now: number, settings: AppSettings): string {
-  const date = new Date(now);
-  date.setDate(date.getDate() + settings.dayOffset);
-  return toDayString(date.toISOString(), settings.dayStartHour);
-}
+export const coreStores = ["notes", "topics", "tasks", "projects", "goals", "routines", "settings"] as const;
 
 export async function readAppStores(
   db: IDBDatabase,
@@ -600,7 +582,7 @@ export async function replaceSnapshot(
     // A safety snapshot survives even if a user did not download the offered backup.
     readSnapshotInTransaction(tx, (old) => {
       try {
-        put(tx.objectStore("meta"), { id: "pre-import", data: old });
+        put(tx.objectStore("meta"), { id: "pre-import", data: old, schema: DB_VERSION } as StoreMap["meta"]);
         for (const name of dataStores) {
           const store = tx.objectStore(name);
           store.clear();
