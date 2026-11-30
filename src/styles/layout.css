@@ -124,20 +124,25 @@
 .section-head .icon { width: 18px; height: 18px; }
 .section-head .inbox-day { flex: 1; }
 
+/* Filled and outlined, so it doesn't look like another note. */
 .review-reminder {
   display: flex;
   flex: none;
   align-items: center;
   gap: 4px;
-  margin: 0 var(--page-inline) 8px;
-  padding-left: 14px;
-  border: 1px solid var(--card-edge);
+  margin: 2px var(--page-inline) 12px;
+  padding: 6px 2px 6px 12px;
+  border: 2px solid var(--gold);
   border-radius: var(--radius);
-  background: var(--card-bg);
+  background: var(--button-bg-active);
 }
 
-.review-reminder p { flex: 1; margin: 0; color: var(--heading); font-weight: 600; }
-.review-reminder button:not(.icon-button) { border: 0; background: none; color: var(--ice); font-weight: 650; }
+:root[data-theme="wow"] .review-reminder { box-shadow: 0 0 14px #f2cf7340; }
+.review-reminder > .icon { flex: none; width: 24px; height: 24px; margin-right: 6px; color: var(--gold); }
+.review-reminder p { flex: 1; min-width: 0; margin: 0; color: var(--gold); font-weight: 700; line-height: 1.3; }
+.review-reminder p span { display: block; font-weight: 400; }
+@media (max-width: 359px) { .review-reminder > .icon { display: none; } }
+.review-reminder .button-primary { flex: none; padding-inline: 16px; }
 .app.notes-mode.keyboard-open .review-reminder { display: none; }
 
 .main {

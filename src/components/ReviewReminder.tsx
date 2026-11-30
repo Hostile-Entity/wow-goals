@@ -2,7 +2,7 @@ import { AppData } from "../state/useAppData";
 import { Icon } from "./Icon";
 import { useAction } from "./useAction";
 
-/** One line in the Inbox, only on the day of the weekly review. */
+/** Stands out in the Inbox, only on the day of the weekly review. */
 export function ReviewReminder({ app, onStart }: {
   app: Pick<AppData, "finishReview">;
   onStart(): void;
@@ -10,8 +10,9 @@ export function ReviewReminder({ app, onStart }: {
   const action = useAction();
   return (
     <section className="review-reminder" aria-label="Weekly review reminder">
-      <p>Weekly review · 5 min</p>
-      <button type="button" onClick={onStart}>Start</button>
+      <Icon name="more" />
+      <p>Weekly review <span className="meta">5 minutes</span></p>
+      <button type="button" className="button-primary" onClick={onStart}>Start</button>
       <button
         type="button"
         className="icon-button"
