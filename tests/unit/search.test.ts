@@ -4,7 +4,7 @@ import { buildSearchResults } from "../../src/state/search";
 import { Note } from "../../src/types";
 
 it("preserves exact, prefix, word, substring and description ranking with newest first for ties", () => {
-  const base: Note = { id: "", title: "", description: "", createdAt: "", updatedAt: "2026-01-01", status: "inbox" };
+  const base: Note = { id: "", title: "", description: "", createdAt: "", updatedAt: "2026-01-01", status: "inbox", topicIds: [], pinned: false };
   const state = emptyData();
   state.notes = [
     { ...base, id: "desc", title: "Other note", description: "Release details" },

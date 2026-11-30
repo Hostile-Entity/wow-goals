@@ -2,7 +2,7 @@ import { expect, Page, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { DB_VERSION, emptyData } from "../../src/db/schema";
 import { legacyFixture } from "../fixtures/legacy";
-import { tab } from "./helpers";
+import { tab, writeRecords } from "./helpers";
 
 test.use({ timezoneId: "UTC" });
 
@@ -96,23 +96,12 @@ test("resuming Tasks reconciles missed writes and the new logical day", async ({
   await page.goto("./");
   await tab(page, "Tasks").click();
   await expect(page.getByRole("heading", { name: /^Now/ })).toBeVisible();
-  await page.evaluate(async (now) => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const open = indexedDB.open("wow-goals-db");
-      open.onsuccess = () => resolve(open.result);
-      open.onerror = () => reject(open.error);
-    });
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction("tasks", "readwrite");
-      tx.objectStore("tasks").put({
-        id: "other-tab", title: "Planned elsewhere", description: "", createdAt: now, updatedAt: now,
-        status: "doing", priority: 2, postponedCount: 0, scheduledFor: "2026-11-19",
-      });
-      tx.oncomplete = () => resolve();
-      tx.onabort = () => reject(tx.error);
-    });
-    db.close();
-  }, NOW);
+  await writeRecords(page, {
+    tasks: [{
+      id: "other-tab", title: "Planned elsewhere", description: "", createdAt: NOW, updatedAt: NOW,
+      status: "doing", priority: 2, postponedCount: 0, scheduledFor: "2026-11-19",
+    }],
+  });
   const region = (name: string) => page.getByRole("region", { name: new RegExp(`^${name}`) });
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await expect(region("Next")).toContainText("Planned elsewhere");

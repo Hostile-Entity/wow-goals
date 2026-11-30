@@ -3,10 +3,14 @@
   "private": true,
   "version": "0.1.7",
   "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
     "test": "vitest run",
-    "test:e2e": "playwright test",
-    "release:check": "npm ci && npm run build && npm test && npm run test:e2e",
+    "test:e2e": "npm run build && playwright test",
+    "test:e2e:mobile": "npm run test:e2e -- --project=mobile",
+    "release:check": "npm ci && npm run build && npm test && playwright test",
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",

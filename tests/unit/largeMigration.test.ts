@@ -31,7 +31,7 @@ it("preserves a large keyless v1 database and its original safety export", async
   const before = performance.now();
   const db = await openDatabase(name);
   const elapsed = performance.now() - before;
-  const logWrites = put.mock.contexts.filter((store) => store.name === "logs").length;
+  const logWrites = put.mock.contexts.filter((store) => (store as IDBObjectStore).name === "logs").length;
   put.mockRestore();
   try {
     if (process.env.PROFILE_MIGRATION)

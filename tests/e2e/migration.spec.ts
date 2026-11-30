@@ -4,7 +4,7 @@ import { parseBackup } from "../../src/db/backup";
 import { DB_VERSION, LegacyData, migrateV1 } from "../../src/db/schema";
 import { AppStateData } from "../../src/types";
 import { legacyFixture } from "../fixtures/legacy";
-import { records, tab } from "./helpers";
+import { databaseInfo, records, tab } from "./helpers";
 
 test.beforeEach(async ({ request }) => {
   await request.post("/__test/reset");
@@ -141,15 +141,7 @@ for (const version of [DB_VERSION - 1, DB_VERSION + 1]) {
     expect(canonical(await snapshot(page, before))).toEqual(canonical(before));
     expect(await records(page, "meta")).toEqual(oldMeta);
     expect(await records(page, "future-only")).toEqual(["future record"]);
-    expect(await page.evaluate(() => new Promise<number>((resolve, reject) => {
-      const request = indexedDB.open("wow-goals-db");
-      request.onsuccess = () => {
-        const db = request.result;
-        resolve(db.version);
-        db.close();
-      };
-      request.onerror = () => reject(request.error);
-    }))).toBe(version);
+    expect((await databaseInfo(page)).version).toBe(version);
   });
 }
 
@@ -170,11 +162,7 @@ test("a late v4 upgrade quota failure leaves the complete original database inta
   await expect(page.getByRole("alert")).toContainText("Simulated quota exceeded");
   expect(canonical(await snapshot(page, before))).toEqual(canonical(before));
   expect(await records(page, "meta")).toEqual(oldMeta);
-  const version = await page.evaluate(() => new Promise<number>(resolve => {
-    const request = indexedDB.open("wow-goals-db");
-    request.onsuccess = () => { const db = request.result; resolve(db.version); db.close(); };
-  }));
-  expect(version).toBe(4);
+  expect((await databaseInfo(page)).version).toBe(4);
   await page.evaluate(() => { (window as any).__failMigration = false; });
   await page.getByRole("button", { name: "Retry opening data", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Inbox", exact: true })).toBeVisible();
