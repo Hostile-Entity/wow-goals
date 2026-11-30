@@ -265,7 +265,7 @@ button.danger:hover { border-color: var(--danger); }
 .section-toggle,
 .topic-row,
 .topic-choice,
-.note-editor-actions button:not(.button-primary),
+.editor-actions button:not(.button-primary),
 .menu-actions button,
 button.browse-link {
   border: 0;

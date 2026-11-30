@@ -23,7 +23,7 @@ export function Dialog({
   className?: string;
   footer?: ReactNode;
   /** The field to start typing in. Otherwise, focus starts on Close. */
-  initialFocus?: RefObject<HTMLInputElement>;
+  initialFocus?: RefObject<HTMLInputElement | HTMLTextAreaElement>;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);

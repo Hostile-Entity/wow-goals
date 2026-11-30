@@ -4,10 +4,10 @@ import { isOpen } from "../state/lifecycle";
 import { projectTodos } from "../state/projectTodos";
 import { Project } from "../types";
 import { Dialog } from "./Dialog";
-import { EntityActions } from "./EntityActions";
+import { EntityMore } from "./EntityMore";
+import { LinkRow } from "./LinkRow";
 import { useAction } from "./useAction";
 import { ConversionContext, ConversionNotice } from "./ConversionNotice";
-import { EntityMetadata } from "./EntityMetadata";
 
 export function ProjectDetailModal({
   project,
@@ -97,6 +97,7 @@ export function ProjectDetailModal({
           </form>
         ) : (
           <button
+            className="manage-btn"
             disabled={action.pending || !canChange}
             onClick={() => {
               if (guard()) {
@@ -106,7 +107,7 @@ export function ProjectDetailModal({
               }
             }}
           >
-            Edit
+            <span>Edit</span>
           </button>
         )}
       </div>
@@ -119,74 +120,65 @@ export function ProjectDetailModal({
       close={close}
       dirty={Boolean(text || editing !== null)}
       busy={action.pending || app.busy}
+      footer={
+        <>
+          <form onSubmit={add} className="row">
+            <input
+              aria-label="New TODO"
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              placeholder="Add a TODO…"
+              disabled={!canChange || action.pending}
+            />
+            <button
+              className="button-primary"
+              aria-label="Add TODO"
+              disabled={!text.trim() || !canChange || action.pending}
+            >
+              Add
+            </button>
+          </form>
+          <div className="editor-actions">
+            <button type="button" onClick={() => { if (guard()) edit(); }}>Edit project</button>
+            <EntityMore type="project" entity={project} app={app} action={action} guard={guard} />
+          </div>
+        </>
+      }
     >
       <ConversionNotice context={conversion} beforeAction={guard} />
       <p className="entity-description">
         {project.summary ||
           "No short description yet. Add one in Edit project."}
       </p>
-      <div className="project-detail-toolbar">
-        <span className="tags">
-          {app.statusLabel(project)} · {todos.filter((todo) => !todo.checked).length}{" "}
-          TODOs left
-        </span>
-        <button
-          onClick={() => {
-            if (guard()) edit();
-          }}
-        >
-          Edit project
-        </button>
-      </div>
-      <h4>TODOs</h4>
-      {todos.filter((todo) => !todo.checked).map(row)}
-      {!todos.length && <p className="meta">No TODOs yet.</p>}
+      <p className="meta">
+        {app.statusLabel(project)} · {todos.filter((todo) => !todo.checked).length} TODOs left
+      </p>
+      {action.error && <p className="action-error" role="alert">{action.error}</p>}
+      <section className="detail-todos" aria-label="TODOs">
+        <h4>TODOs</h4>
+        {todos.filter((todo) => !todo.checked).map(row)}
+        {!todos.length && <p className="meta">No TODOs yet.</p>}
+      </section>
       <details>
         <summary>
           Completed ({todos.filter((todo) => todo.checked).length})
         </summary>
         {todos.filter((todo) => todo.checked).map(row)}
       </details>
-      <form onSubmit={add} className="row">
-        <input
-          aria-label="New TODO"
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          placeholder="Add a TODO…"
-          disabled={!canChange || action.pending}
-        />
-        <button disabled={!text.trim() || !canChange || action.pending}>
-          Add TODO
-        </button>
-      </form>
-      {action.error && (
-        <p className="action-error" role="alert">
-          {action.error}
-        </p>
-      )}
       <h4>
         Linked Tasks ({linked.filter(isOpen).length} open / {linked.length}{" "}
         total)
       </h4>
       <div className="cards">
         {linked.map((task) => (
-          <button
+          <LinkRow
             key={task.id}
-            onClick={() => {
-              if (guard()) openTask(task.id);
-            }}
-          >
-            {task.title} · {app.statusLabel(task)}
-          </button>
+            title={task.title}
+            detail={app.statusLabel(task)}
+            onOpen={() => { if (guard()) openTask(task.id); }}
+          />
         ))}
       </div>
-      <EntityActions
-        type="project"
-        entity={project}
-        app={app}
-        beforeAction={guard}
-      />
-      <EntityMetadata entity={project} />
     </Dialog>
   );
 }

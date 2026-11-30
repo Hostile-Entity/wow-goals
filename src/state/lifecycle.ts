@@ -151,6 +151,14 @@ export function isUnfinished(item: Pick<BaseEntity, "status">): boolean {
   return isOpen(item);
 }
 
+/** The status changes offered under More. Open tasks change lists in their editor. */
+export function statusActions(type: Exclude<EntityType, "note">, item: Pick<BaseEntity, "status">) {
+  return lifecycle[type].filter((status) =>
+    status !== item.status &&
+    !(type === "task" && (status === "done" || (isOpen(item) && isOpen({ status })))) &&
+    !(item.status === "archived" && ["done", "achieved"].includes(status)));
+}
+
 export function statusActionLabel(type: EntityType, current: ItemStatus, target: ItemStatus) {
   if (target === "archived") return "Archive";
   if (current === "archived") return `Unarchive to ${statusLabel(target)}`;

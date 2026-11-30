@@ -270,7 +270,7 @@ test("planned tasks return on the custom day, and Undo after Done leaves nothing
   const plan = page.locator("[id='item-task-Plan me']");
   await plan.getByRole("button", { name: "Edit", exact: true }).click();
   await editor.getByLabel("Planned date").fill("2026-11-19");
-  await editor.getByRole("combobox", { name: "List" }).selectOption("Now");
+  await editor.getByRole("radio", { name: "Now", exact: true }).check();
   await expect(editor.getByText("Its dates show it in Next.", { exact: false })).toBeVisible();
   await editor.getByRole("button", { name: "Save", exact: true }).click();
   await expect(region("Next")).toContainText("Plan me");
@@ -730,7 +730,7 @@ test("new items are ready for typing their title, and editing one doesn't open t
   await expect(title).toHaveValue("Call the vendor!");
 });
 
-test("a task's goal and project are under More, and stay saved while it is closed", async ({ page }) => {
+test("a task's goal and project are in a closed section that names them, and stay saved", async ({ page }) => {
   const goal = { id: "g", title: "Health", description: "", createdAt: at, updatedAt: at, status: "active",
     metrics: [{ id: "m", name: "Progress", current: 0, target: 10 }], primaryMetricId: "m" };
   const project = { id: "p", title: "Website", description: "", createdAt: at, updatedAt: at, status: "active" };
@@ -743,7 +743,8 @@ test("a task's goal and project are under More, and stay saved while it is close
   await edit();
   await expect(goals).toBeHidden();
   await expect(projects).toBeHidden();
-  await editor.getByText("More", { exact: true }).click();
+  await expect(editor.locator(".editor-links summary")).toContainText("Health");
+  await editor.getByText("Project and goal", { exact: true }).click();
   await expect(goals).toHaveValue("g");
   await projects.selectOption("p");
   await editor.getByRole("button", { name: "Save", exact: true }).click();

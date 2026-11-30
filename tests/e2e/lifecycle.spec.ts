@@ -88,24 +88,34 @@ test("tasks move between lists, archive, complete with history, and delete", asy
   const editor = page.getByRole("dialog", { name: "Edit task", exact: true });
   await expect(page.getByRole("region", { name: /^Next/ }).locator("#item-task-task-a")).toBeVisible();
   await task.getByRole("button", { name: "Edit", exact: true }).click();
-  await editor.getByRole("combobox", { name: "List" }).selectOption("Now");
+  await editor.getByRole("radio", { name: "Now", exact: true }).check();
   await editor.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("region", { name: /^Now/ }).locator("#item-task-task-a")).toBeVisible();
   await task.getByRole("button", { name: "Edit", exact: true }).click();
-  await editor.getByRole("button", { name: "Archive", exact: true }).click();
+  await moreAction(page, "Archive");
+  await expect(editor.getByRole("status")).toHaveText("Status changed to Archived.");
   await expect(editor.getByRole("button", { name: "Done", exact: true })).toBeDisabled();
   await editor.getByRole("button", { name: "Close", exact: true }).click();
   await expect(task).toHaveCount(0);
   await view(page, "Archived");
   await task.getByRole("button", { name: "Edit", exact: true }).click();
-  await editor.getByRole("button", { name: "Unarchive to Now", exact: true }).click();
+  await moreAction(page, "Unarchive to Now");
+  await expect(editor.getByRole("radio", { name: "Now", exact: true })).toBeChecked();
+  // A status change made here must not make this editor's own later edits look stale.
+  await editor.getByRole("textbox", { name: "Title" }).fill("Edited after unarchiving");
+  await editor.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(editor).toHaveCount(0);
+  expect((await records(page, "tasks")).find(row => row.id === "task-a"))
+    .toMatchObject({ title: "Edited after unarchiving", status: "doing" });
+  await view(page, "Open");
+  await task.getByRole("button", { name: "Edit", exact: true }).click();
   await editor.getByRole("button", { name: "Done", exact: true }).click();
   await view(page, "Completed");
   await expect(task).toBeVisible();
   expect((await records(page, "completions")).filter(row => row.entityId === "task-a")).toHaveLength(1);
   await task.getByRole("button", { name: "Edit", exact: true }).click();
   page.once("dialog", dialog => dialog.accept());
-  await editor.getByRole("button", { name: "Delete", exact: true }).click();
+  await moreAction(page, "Delete task");
   await expect(task).toHaveCount(0);
   expect((await records(page, "tasks")).some(row => row.id === "task-a")).toBe(false);
 });

@@ -3,10 +3,10 @@ import { AppData } from "../state/useAppData";
 import { EntityType, Goal } from "../types";
 import { isOpen } from "../state/lifecycle";
 import { Dialog } from "./Dialog";
-import { EntityActions } from "./EntityActions";
+import { EntityMore } from "./EntityMore";
+import { LinkRow } from "./LinkRow";
 import { useAction } from "./useAction";
 import { ConversionContext, ConversionNotice } from "./ConversionNotice";
-import { EntityMetadata } from "./EntityMetadata";
 
 const GoalMetricChartsModal = lazy(() => import("./GoalMetricChartsModal")
   .then(({ GoalMetricChartsModal }) => ({ default: GoalMetricChartsModal })));
@@ -50,19 +50,18 @@ export function GoalDetailModal({
       close={close}
       dirty={dirty}
       busy={action.pending || app.busy}
+      footer={
+        <div className="editor-actions">
+          <button type="button" onClick={() => { if (guard()) edit(); }}>Edit goal</button>
+          <button type="button" onClick={() => setCharts(true)}>Chart history</button>
+          <EntityMore type="goal" entity={goal} app={app} action={action} guard={guard} />
+        </div>
+      }
     >
       <ConversionNotice context={conversion} beforeAction={guard} />
       {goal.description && <p className="entity-description">{goal.description}</p>}
-      <div className="actions">
-        <button
-          onClick={() => {
-            if (guard()) edit();
-          }}
-        >
-          Edit goal
-        </button>
-        <button onClick={() => setCharts(true)}>Chart history</button>
-      </div>
+      <p className="meta">{app.statusLabel(goal)}</p>
+      {action.error && <p role="alert" className="action-error">{action.error}</p>}
       <form
         className="row"
         onSubmit={(event) => {
@@ -79,8 +78,8 @@ export function GoalDetailModal({
           );
         }}
       >
-        <label>
-          {primary.name}
+        <label className="inline-select">
+          <span className="field-label">{primary.name} (target {primary.target})</span>
           <input
             aria-label="Primary metric value"
             type="number"
@@ -92,11 +91,6 @@ export function GoalDetailModal({
         </label>
         <button disabled={action.pending}>Update value</button>
       </form>
-      {action.error && (
-        <p role="alert" className="action-error">
-          {action.error}
-        </p>
-      )}
       <details>
         <summary>All metrics ({goal.metrics.length})</summary>
         {goal.metrics.map((metric) => (
@@ -108,35 +102,29 @@ export function GoalDetailModal({
       <h4>Open linked work ({linked.filter(isOpen).length})</h4>
       <div className="cards">
         {linked.filter(isOpen).map((row) => (
-          <button
+          <LinkRow
             key={row.id}
-            onClick={() => {
-              if (guard()) open(row.type, row.id);
-            }}
-          >
-            {row.type}: {row.title}
-          </button>
+            title={row.title}
+            detail={row.type === "project" ? "Project" : "Task"}
+            onOpen={() => { if (guard()) open(row.type, row.id); }}
+          />
         ))}
       </div>
       <details>
         <summary>
           Other linked work ({linked.filter((row) => !isOpen(row)).length})
         </summary>
-        {linked
-          .filter((row) => !isOpen(row))
-          .map((row) => (
-            <button
+        <div className="cards">
+          {linked.filter((row) => !isOpen(row)).map((row) => (
+            <LinkRow
               key={row.id}
-              onClick={() => {
-                if (guard()) open(row.type, row.id);
-              }}
-            >
-              {row.title} · {app.statusLabel(row)}
-            </button>
+              title={row.title}
+              detail={app.statusLabel(row)}
+              onOpen={() => { if (guard()) open(row.type, row.id); }}
+            />
           ))}
+        </div>
       </details>
-      <EntityActions type="goal" entity={goal} app={app} beforeAction={guard} />
-      <EntityMetadata entity={goal} />
       {charts && !app.logsReady && <p className="meta" role="status">Loading chart history…</p>}
       {charts && app.logsReady && (
         <Suspense fallback={<p className="meta" role="status">Loading charts…</p>}>

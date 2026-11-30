@@ -520,7 +520,7 @@ export function useAppData(wantsLogs = false) {
           `${remaining} unfinished linked item(s) remain. Complete this ${type} anyway? Child work will be left unchanged.`,
         )
       )
-        return;
+        return false;
     }
     await updateEntity(type, id, (row) => ({
       ...row,

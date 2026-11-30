@@ -1,4 +1,4 @@
-import { FormEvent, useId, useRef, useState } from "react";
+import { FormEvent, ReactNode, useId, useRef, useState } from "react";
 import {
   AppData,
   GoalDraft,
@@ -7,11 +7,14 @@ import {
 } from "../state/useAppData";
 import { EntityType, Goal, ItemStatus, Project, Task } from "../types";
 import { Dialog } from "./Dialog";
-import { EntityActions } from "./EntityActions";
+import { ChoiceRow } from "./ChoiceRow";
+import { EntityMore } from "./EntityMore";
+import { GoalMetricFields } from "./GoalMetricFields";
+import { Icon } from "./Icon";
+import { TitleField } from "./TitleField";
 import { useAction } from "./useAction";
 import { uid } from "../db";
 import { ConversionContext, ConversionNotice } from "./ConversionNotice";
-import { EntityMetadata } from "./EntityMetadata";
 import { isOpen, statusLabel, taskPriorities } from "../state/lifecycle";
 import { taskGroup } from "../state/taskGroups";
 
@@ -33,7 +36,41 @@ interface Props {
   close(): void;
 }
 
-const taskPlaces = ["doing", "open", "someday"] as const;
+const placeOptions = (["doing", "open", "someday"] as const)
+  .map((value) => ({ value: value as ItemStatus, label: statusLabel(value) }));
+const priorityOptions = taskPriorities.map(({ value, label, tone }) => ({
+  value: value as number, label, className: `task-priority-${tone}`,
+}));
+
+function SelectField({ label, value, onChange, children }: {
+  label: string;
+  value: string;
+  onChange(value: string): void;
+  children: ReactNode;
+}) {
+  return (
+    <label className="inline-select">
+      <span className="field-label">{label}</span>
+      <select value={value} onChange={(event) => onChange(event.target.value)}>
+        <option value="">None</option>
+        {children}
+      </select>
+    </label>
+  );
+}
+
+function DateField({ label, value, onChange }: {
+  label: string;
+  value: string;
+  onChange(value: string): void;
+}) {
+  return (
+    <label className="inline-select">
+      <span className="field-label">{label}</span>
+      <input type="date" value={value} onChange={(event) => onChange(event.target.value)} />
+    </label>
+  );
+}
 
 export function EntityEditorModal({
   mode,
@@ -53,10 +90,9 @@ export function EntityEditorModal({
   const task = entity as Task | undefined;
   const goal = entity as Goal | undefined;
   const [title, setTitle] = useState(entity?.title ?? initialTask?.title ?? "");
-  const [revision] = useState(entity?.updatedAt);
+  const [revision, setRevision] = useState(entity?.updatedAt);
   const [description, setDescription] = useState(entity?.description ?? "");
-  const titleRef = useRef<HTMLInputElement>(null);
-  const descriptionId = useId();
+  const titleRef = useRef<HTMLTextAreaElement>(null);
   const formId = useId();
   const [summary, setSummary] = useState(
     (entity as Project | undefined)?.summary ?? "",
@@ -66,7 +102,11 @@ export function EntityEditorModal({
   const [goalId, setGoalId] = useState(task?.goalId ?? "");
   const [projectId, setProjectId] = useState(task?.projectId ?? "");
   const [priority, setPriority] = useState(task?.priority ?? 2);
-  const [place, setPlace] = useState<ItemStatus>(entity?.status ?? "open");
+  // Follows the saved list until another one is chosen here.
+  const [chosenPlace, setChosenPlace] = useState<ItemStatus | null>(null);
+  const savedPlace = entity?.status ?? "open";
+  const place = chosenPlace ?? savedPlace;
+  const [status, setStatus] = useState("");
   const canPlace = type === "task" && (!entity || isOpen(entity));
   const shownIn = taskGroup({ status: place, deadline, scheduledFor }, app.logicalDay);
   const [metrics, setMetrics] = useState(
@@ -89,7 +129,7 @@ export function EntityEditorModal({
       goalId,
       projectId,
       priority,
-      place,
+      placeChanged: place !== savedPlace,
       metrics,
       primary,
     }),
@@ -104,7 +144,7 @@ export function EntityEditorModal({
       goalId,
       projectId,
       priority,
-      place,
+      placeChanged: place !== savedPlace,
       metrics,
       primary,
     }) !== initial;
@@ -155,27 +195,88 @@ export function EntityEditorModal({
     projectId && !projects.some((row) => row.id === projectId);
   const sourceNoteId = initialTask?.sourceNoteId ?? (type === "task" ? task?.sourceNoteId : undefined);
   const sourceNote = app.state.notes.find((row) => row.id === sourceNoteId);
+  const linkedNames = [
+    projects.find((row) => row.id === projectId)?.title ?? (missingProject && "Closed project"),
+    goals.find((row) => row.id === goalId)?.title ?? (missingGoal && "Closed goal"),
+  ].filter(Boolean).join(" · ");
+  const projectGoalId = projects.find((row) => row.id === projectId)?.goalId;
+
   const goalField = (
-    <label className="inline-select">
-      <span className="field-label">Goal</span>
-      <select
-        value={goalId}
-        onChange={(e) => setGoalId(e.target.value)}
-      >
-        <option value="">None</option>
-        {missingGoal && (
-          <option value={goalId}>
-            Existing goal (closed or missing)
-          </option>
-        )}
-        {goals.map((row) => (
-          <option key={row.id} value={row.id}>
-            {row.title}
-          </option>
-        ))}
-      </select>
-    </label>
+    <SelectField label="Goal" value={goalId} onChange={setGoalId}>
+      {missingGoal && <option value={goalId}>Existing goal (closed or missing)</option>}
+      {goals.map((row) => <option key={row.id} value={row.id}>{row.title}</option>)}
+    </SelectField>
   );
+
+  const taskFields = type === "task" && (
+    <>
+      {canPlace && (
+        <ChoiceRow<ItemStatus> label="List" options={placeOptions} value={place} onChange={setChosenPlace} />
+      )}
+      {canPlace && shownIn !== statusLabel(place).toLowerCase() && (
+        <p className="meta">
+          Its dates show it in {shownIn === "now" ? "Now" : "Next"}. Its saved list doesn’t change.
+        </p>
+      )}
+      <ChoiceRow<number>
+        label="Priority"
+        options={priorityOptions}
+        value={priority}
+        onChange={setPriority}
+      />
+      <div className="field-pair">
+        <DateField label="Deadline" value={deadline} onChange={setDeadline} />
+        <DateField label="Planned date" value={scheduledFor} onChange={setScheduledFor} />
+      </div>
+      <details className="editor-links">
+        <summary>
+          <span>Project and goal</span>
+          <span className="editor-links-value">{linkedNames || "None"}</span>
+          <Icon name="right" />
+        </summary>
+        <div className="field-pair">
+          <SelectField label="Project" value={projectId} onChange={setProjectId}>
+            {missingProject && (
+              <option value={projectId}>
+                Existing project (completed, archived or missing)
+              </option>
+            )}
+            {projects.map((row) => <option key={row.id} value={row.id}>{row.title}</option>)}
+          </SelectField>
+          {goalField}
+        </div>
+        {projectId && (
+          <p className="meta">
+            Task goal links are explicit: selecting a project does not change
+            the task’s goal.{" "}
+            {goalId && projectGoalId && projectGoalId !== goalId
+              ? "This task and project link to different goals."
+              : ""}
+          </p>
+        )}
+      </details>
+    </>
+  );
+
+  const projectFields = type === "project" && (
+    <>
+      <label className="inline-select">
+        <span className="field-label">TODOs, one per line</span>
+        <textarea
+          className="auto-grow todo-source"
+          value={description}
+          onChange={(event) => setDescription(event.target.value)}
+          rows={4}
+          placeholder={"[ ] First TODO\n[x] Completed TODO"}
+        />
+      </label>
+      <div className="field-pair">
+        <DateField label="Deadline" value={deadline} onChange={setDeadline} />
+        {goalField}
+      </div>
+    </>
+  );
+
   return (
     <Dialog
       title={`${mode === "create" ? "Create" : "Edit"} ${type}`}
@@ -184,154 +285,103 @@ export function EntityEditorModal({
       busy={action.pending || app.busy}
       initialFocus={mode === "create" ? titleRef : undefined}
       className="entity-editor"
+      header={
+        <TitleField
+          fieldRef={titleRef}
+          form={formId}
+          value={title}
+          placeholder={`${type[0].toUpperCase()}${type.slice(1)} title`}
+          disabled={action.pending}
+          onChange={setTitle}
+        />
+      }
       footer={
-        <button type="submit" form={formId} className="button-primary" disabled={!title.trim() || action.pending || app.busy}>
-          {action.pending ? "Saving…" : "Save"}
-        </button>
+        <div className="editor-actions">
+          {mode === "edit" && entity && (
+            <>
+              {type === "task" && (
+                <>
+                  <button
+                    type="button"
+                    disabled={action.pending || !isOpen(entity)}
+                    onClick={() => {
+                      if (guard()) void action.run(() => app.completeTask(entity.id), close);
+                    }}
+                  >
+                    Done
+                  </button>
+                  <button
+                    type="button"
+                    title="Snooze until tomorrow"
+                    disabled={action.pending}
+                    onClick={() => {
+                      if (guard()) void action.run(() => app.postponeTask(entity.id), close);
+                    }}
+                  >
+                    Snooze
+                  </button>
+                </>
+              )}
+              <EntityMore
+                type={type}
+                entity={entity}
+                app={app}
+                action={action}
+                guard={guard}
+                revision={revision}
+                onStatusChanged={(next) => {
+                  // This view made the change, so it can still save its other edits.
+                  setRevision(app.revisionOf(type, entity.id));
+                  setChosenPlace(null);
+                  setStatus(`Status changed to ${statusLabel(next)}.`);
+                }}
+              />
+            </>
+          )}
+          <button
+            type="submit"
+            form={formId}
+            className="button-primary"
+            disabled={!title.trim() || action.pending || app.busy}
+          >
+            {action.pending ? "Saving…" : "Save"}
+          </button>
+        </div>
       }
     >
       <ConversionNotice context={conversion} beforeAction={guard} />
-      <form
-        id={formId}
-        className="checklist editor-checklist"
-        onSubmit={(event) => void save(event)}
-      >
+      {action.error && <p className="action-error" role="alert">{action.error}</p>}
+      <p className="meta editor-status" role="status">{status}</p>
+      <form id={formId} onSubmit={(event) => void save(event)}>
         <fieldset disabled={action.pending} className="editor-fields">
-          <fieldset className="editor-group editor-details">
-          <label className="inline-select">
-            <span className="field-label">Title</span>
-            <input
-              ref={titleRef}
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              required
-              autoComplete="off"
-            />
-          </label>
-          {type === "project" && (
-            <label className="inline-select">
-              <span className="field-label">Short description</span>
-              <textarea
-                value={summary}
-                onChange={(e) => setSummary(e.target.value)}
-                rows={2}
-                placeholder="What is this project for?"
-              />
-            </label>
-          )}
-          <div className="inline-select editor-description">
-            <label htmlFor={descriptionId} className="field-label">
-              {type === "project" ? "TODO source" : "Description"}
-            </label>
+          {type === "project" ? (
             <textarea
-              id={descriptionId}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-                rows={type === "project" ? 5 : 3}
-              placeholder={
-                type === "project"
-                  ? "[ ] First TODO\n[x] Completed TODO"
-                  : "Description"
-              }
+              className="auto-grow"
+              aria-label="Short description"
+              placeholder="What is this project for?"
+              value={summary}
+              onChange={(event) => setSummary(event.target.value)}
+              rows={2}
             />
-          </div>
-          {type === "project" && (
-            <p className="meta">
-               Each non-empty line is a TODO. Your short description is separate.
-            </p>
+          ) : (
+            <textarea
+              className="auto-grow"
+              aria-label="Description"
+              placeholder="Description"
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+              rows={type === "task" ? 3 : 2}
+            />
           )}
-          </fieldset>
-          {(type === "task" || type === "project") && <fieldset className="editor-group editor-schedule"><legend>Schedule</legend>
-          {(type === "task" || type === "project") && (
-            <label className="inline-select">
-              <span className="field-label">Deadline</span>
-              <input
-                type="date"
-                value={deadline}
-                onChange={(e) => setDeadline(e.target.value)}
-              />
-            </label>
-          )}
-          {type === "task" && (
-            <>
-              <label className="inline-select">
-                <span className="field-label">Planned date</span>
-                <input
-                  type="date"
-                  value={scheduledFor}
-                  onChange={(e) => setScheduledFor(e.target.value)}
-                />
-              </label>
-              <label className="inline-select">
-                <span className="field-label">Priority</span>
-                <select
-                  value={priority}
-                  onChange={(e) => setPriority(Number(e.target.value))}
-                >
-                  {taskPriorities.map(({ value, label }) => (
-                    <option key={value} value={value}>{label}</option>
-                  ))}
-                </select>
-              </label>
-              {canPlace && (
-                <label className="inline-select">
-                  <span className="field-label">List</span>
-                  <select value={place} onChange={(e) => setPlace(e.target.value as ItemStatus)}>
-                    {taskPlaces.map((status) => (
-                      <option key={status} value={status}>{statusLabel(status)}</option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              {canPlace && shownIn !== statusLabel(place).toLowerCase() && (
-                <p className="meta editor-place-hint">
-                  Its dates show it in {shownIn === "now" ? "Now" : "Next"}. Its saved list doesn’t change.
-                </p>
-              )}
-            </>
-          )}
-          </fieldset>}
-          {type === "task" && (
-            <details className="editor-more">
-              <summary>More</summary>
-              <div className="editor-group">
-                {goalField}
-                <label className="inline-select">
-                  <span className="field-label">Project</span>
-                  <select
-                    value={projectId}
-                    onChange={(e) => setProjectId(e.target.value)}
-                  >
-                    <option value="">None</option>
-                    {missingProject && (
-                      <option value={projectId}>
-                        Existing project (completed, archived or missing)
-                      </option>
-                    )}
-                    {projects.map((row) => (
-                      <option key={row.id} value={row.id}>
-                        {row.title}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {projectId && (
-                  <p className="meta">
-                    Task goal links are explicit: selecting a project does not change
-                    the task’s goal.{" "}
-                    {goalId &&
-                    projects.find((project) => project.id === projectId)?.goalId &&
-                    projects.find((project) => project.id === projectId)?.goalId !==
-                      goalId
-                      ? "This task and project link to different goals."
-                      : ""}
-                  </p>
-                )}
-              </div>
-            </details>
-          )}
-          {type === "project" && (
-            <fieldset className="editor-group"><legend>Links</legend>{goalField}</fieldset>
+          {taskFields}
+          {projectFields}
+          {type === "goal" && (
+            <GoalMetricFields
+              metrics={metrics}
+              primary={primary}
+              onChange={setMetrics}
+              onPrimaryChange={setPrimary}
+            />
           )}
           {sourceNoteId && (
             <p className="meta source-note">
@@ -348,146 +398,8 @@ export function EntityEditorModal({
                   </>}
             </p>
           )}
-          {type === "goal" && (
-            <div className="cards">
-              {metrics.map((metric) => (
-                <article className="card" key={metric.id}>
-                  <label className="inline-select">
-                    Metric name
-                    <input
-                      value={metric.name}
-                      onChange={(e) =>
-                        setMetrics((rows) =>
-                          rows.map((row) =>
-                            row.id === metric.id
-                              ? { ...row, name: e.target.value }
-                              : row,
-                          ),
-                        )
-                      }
-                      required
-                    />
-                  </label>
-                  <label className="inline-select">
-                    Current value
-                    <input
-                      type="number"
-                      step="any"
-                      value={metric.current}
-                      onChange={(e) =>
-                        setMetrics((rows) =>
-                          rows.map((row) =>
-                            row.id === metric.id
-                              ? { ...row, current: e.target.valueAsNumber }
-                              : row,
-                          ),
-                        )
-                      }
-                      required
-                    />
-                  </label>
-                  <label className="inline-select">
-                    Target value
-                    <input
-                      type="number"
-                      step="any"
-                      min="0.000001"
-                      value={metric.target}
-                      onChange={(e) =>
-                        setMetrics((rows) =>
-                          rows.map((row) =>
-                            row.id === metric.id
-                              ? { ...row, target: e.target.valueAsNumber }
-                              : row,
-                          ),
-                        )
-                      }
-                      required
-                    />
-                  </label>
-                  <div className="actions">
-                    <button type="button" onClick={() => setPrimary(metric.id)}>
-                      {primary === metric.id ? "Primary" : "Set primary"}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={metrics.length === 1}
-                      onClick={() => {
-                        const next = metrics.filter(
-                          (row) => row.id !== metric.id,
-                        );
-                        setMetrics(next);
-                        if (primary === metric.id) setPrimary(next[0].id);
-                      }}
-                    >
-                      Remove metric
-                    </button>
-                  </div>
-                </article>
-              ))}
-              <button
-                type="button"
-                onClick={() =>
-                  setMetrics((rows) => [
-                    ...rows,
-                    {
-                      id: uid("metric"),
-                      name: "Metric",
-                      current: 0,
-                      target: 10,
-                    },
-                  ])
-                }
-              >
-                Add metric
-              </button>
-            </div>
-          )}
         </fieldset>
       </form>
-      {action.error && (
-        <p className="action-error" role="alert">
-          {action.error}
-        </p>
-      )}
-      {mode === "edit" && entity && (
-        <>
-          {type === "task" && (
-            <div className="actions task-editor-actions">
-              <button
-                disabled={
-                  action.pending ||
-                  entity.status === "done" ||
-                  entity.status === "archived"
-                }
-                onClick={() => {
-                  if (guard())
-                    void action.run(() => app.completeTask(entity.id), close);
-                }}
-              >
-                Done
-              </button>
-              <button
-                title="Snooze until tomorrow"
-                disabled={action.pending}
-                onClick={() => {
-                  if (guard())
-                    void action.run(() => app.postponeTask(entity.id), close);
-                }}
-              >
-                Snooze
-              </button>
-            </div>
-          )}
-          <EntityActions
-            type={type}
-            entity={entity}
-            app={app}
-            beforeAction={guard}
-          />
-          <EntityMetadata entity={entity} />
-        </>
-      )}
     </Dialog>
   );
 }

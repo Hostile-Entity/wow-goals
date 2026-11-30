@@ -381,7 +381,7 @@ for (const theme of ["light", "wow"]) {
     await page.locator("#item-goal-goal-a").getByRole("button", { name: "Open", exact: true }).click();
     const goalBody = page.getByRole("dialog").locator(".modal-body");
     await expect(goalBody.locator(".entity-description")).toHaveCount(0);
-    await expect(goalBody.locator("> .actions").first()).toHaveCSS("margin-top", "0px");
+    await expect(goalBody.locator("> *").first()).toHaveCSS("margin-top", "0px");
   });
 }
 
@@ -438,16 +438,12 @@ test("real v1 transition, compact projects, checklist edits, complete and reopen
   await card.getByRole("button", { name: "Open", exact: true }).click();
   dialog = page.getByRole("dialog", { name: "Website project", exact: true });
   page.once("dialog", (dialog) => dialog.accept());
-  await dialog
-    .getByRole("button", { name: "Complete project", exact: true })
-    .click();
+  await moreAction(page, "Complete project");
   await expect(dialog.getByText("Completed · 2 TODOs left")).toBeVisible();
   expect(
     (await records(page, "tasks")).find((t) => t.id === "task-a").status,
   ).toBe("open");
-  await dialog
-    .getByRole("button", { name: "Reopen as Active", exact: true })
-    .click();
+  await moreAction(page, "Reopen as Active");
   await expect(dialog.getByText("Active · 2 TODOs left")).toBeVisible();
   const changed = (await records(page, "projects")).find(
     (p) => p.id === "project-a",
@@ -585,12 +581,9 @@ test("goal primary update, chart history and achievement preserve linked work", 
     page.getByRole("dialog", { name: "Metric Charts", exact: true }),
   ).not.toBeVisible();
   page.once("dialog", (dialog) => dialog.accept());
-  await dialog
-    .getByRole("button", { name: "Complete goal", exact: true })
-    .click();
-  await expect(
-    dialog.getByRole("button", { name: "Reopen as Active", exact: true }),
-  ).toBeVisible();
+  await moreAction(page, "Complete goal");
+  await expect(dialog.getByText("Completed", { exact: true })).toBeVisible();
+  await expect((await openMore(page)).getByRole("button", { name: "Reopen as Active", exact: true })).toBeVisible();
   expect(
     (await records(page, "tasks")).find((t) => t.id === "task-a").status,
   ).toBe("open");
@@ -898,8 +891,8 @@ test("fresh create flows, task completion, review and full reset", async ({
     .getByRole("textbox", { name: "Title", exact: true })
     .fill("Fresh task");
   await expect(
-    dialog.getByRole("combobox", { name: "Priority", exact: true }),
-  ).toHaveValue("2");
+    dialog.getByRole("radio", { name: "Normal", exact: true }),
+  ).toBeChecked();
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await page
     .locator(".entity-card")
@@ -923,7 +916,7 @@ test("fresh create flows, task completion, review and full reset", async ({
     .getByRole("textbox", { name: "Short description", exact: true })
     .fill("Independent prose");
   await dialog
-    .getByRole("textbox", { name: "TODO source", exact: true })
+    .getByRole("textbox", { name: "TODOs, one per line", exact: true })
     .fill("[ ] Prepare\n[x] Research");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await page.locator(".entity-card").filter({ hasText: "Fresh project" })
@@ -1089,7 +1082,7 @@ test("tasks in a closed project stay visible and say that it is closed", async (
   await seed(page);
   await tab(page, "Projects").click();
   await page.locator("#item-project-project-a").getByRole("button", { name: "Open", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Archive", exact: true }).click();
+  await moreAction(page, "Archive");
   await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
   await tab(page, "Tasks").click();
   const task = page.getByRole("region", { name: /^Now/ }).locator("#item-task-task-a");
@@ -1106,7 +1099,8 @@ test("project conversion offers its result, Back to Inbox works, delete is direc
   const result = page.getByRole("dialog", { name: "Saved message", exact: true });
   await expect(result.getByRole("button", { name: "Back to Inbox", exact: true })).toBeVisible();
   await expect(result.getByText("Danger zone", { exact: true })).toHaveCount(0);
-  await expect(result.getByRole("button", { name: "Delete", exact: true })).toBeVisible();
+  await expect((await openMore(page)).getByRole("button", { name: "Delete project", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
   await result.getByRole("button", { name: "Back to Inbox", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Inbox", exact: true })).toBeVisible();
@@ -1247,15 +1241,16 @@ test("phone editor keeps stacked fields, a separate reachable Save bar, and no h
       const header = el.querySelector(".card-top")!.getBoundingClientRect();
       const footer = el.querySelector(".modal-footer")!.getBoundingClientRect();
       const content = body.getBoundingClientRect();
-      const label = el.querySelector(".field-label")!.getBoundingClientRect();
-      const input = el.querySelector("input")!.getBoundingClientRect();
+      const deadline = el.querySelector("input[type=date]")!;
+      const label = deadline.previousElementSibling!.getBoundingClientRect();
+      const input = deadline.getBoundingClientRect();
       return { overflow: body.scrollWidth > body.clientWidth, stacked: label.bottom <= input.top,
         unobscured: content.top >= header.bottom && content.bottom <= footer.top,
-        inputFont: parseFloat(getComputedStyle(el.querySelector("input")!).fontSize) };
+        inputFont: parseFloat(getComputedStyle(deadline).fontSize) };
     });
     expect(metrics).toEqual({ overflow: false, stacked: true, unobscured: true, inputFont: 16 });
     const project = editor.getByRole("combobox", { name: "Project", exact: true });
-    if (!await project.isVisible()) await editor.getByText("More", { exact: true }).click();
+    if (!await project.isVisible()) await editor.getByText("Project and goal", { exact: true }).click();
     await project.selectOption("project-a");
     const save = editor.getByRole("button", { name: "Save", exact: true });
     await expect(save).toBeInViewport();
@@ -1280,38 +1275,65 @@ test("task editing shows the planned date, keeps compact actions, and preserves 
   await page.locator("#item-task-task-a").getByRole("button", { name: "Edit", exact: true }).click();
   const editor = page.getByRole("dialog", { name: "Edit task", exact: true });
   await expect(editor.getByLabel("Planned date", { exact: true })).toHaveValue(scheduledFor);
-  const archive = editor.getByRole("button", { name: "Archive", exact: true });
-  const archiveStyle = await archive.evaluate(el => {
-    const style = getComputedStyle(el);
-    return { height: el.getBoundingClientRect().height, fontSize: style.fontSize, padding: style.padding };
-  });
-  for (const name of ["Done", "Snooze"]) {
-    const button = editor.getByRole("button", { name, exact: true });
-    expect(await button.evaluate(el => {
-      const style = getComputedStyle(el);
-      return { height: el.getBoundingClientRect().height, fontSize: style.fontSize, padding: style.padding };
-    })).toEqual(archiveStyle);
+  // Done and Snooze stay one tap away. Everything else is under More.
+  const bottoms = [];
+  for (const name of ["Done", "Snooze", "More", "Save"]) {
+    const box = (await editor.getByRole("button", { name, exact: true }).boundingBox())!;
+    expect(box.height).toBeCloseTo(46);
+    bottoms.push(Math.round(box.y + box.height));
   }
+  expect(new Set(bottoms).size).toBe(1);
+  const more = await openMore(page);
+  for (const text of ["Created", "Updated", "Postponed"])
+    await expect(more.getByText(text, { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
   await editor.getByRole("textbox", { name: "Title", exact: true }).fill("Renamed scheduled task");
   await editor.getByRole("button", { name: "Save", exact: true }).click();
   await expect(editor).toHaveCount(0);
   expect((await records(page, "tasks")).find(task => task.id === "task-a").scheduledFor).toBe(scheduledFor);
 });
 
-test("project Edit button is right aligned and vertically centered with status", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.setViewportSize({ width: 337, height: 800 });
-  await seed(page);
+test("project details keep the new TODO box and actions in reach below the list", async ({ page }) => {
+  await page.setViewportSize({ width: 337, height: 420 });
+  const data = legacyFixture();
+  data.projects[0].description = Array.from({ length: 20 }, (_, i) => `[ ] TODO ${i + 1}`).join("\n");
+  await seedDatabase(page, data);
+  await page.goto("./");
   await tab(page, "Projects").click();
   await page.locator("#item-project-project-a").getByRole("button", { name: "Open", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Website project", exact: true });
-  const toolbar = dialog.locator(".project-detail-toolbar");
-  const status = (await toolbar.locator(".tags").boundingBox())!;
-  const edit = (await toolbar.getByRole("button", { name: "Edit project", exact: true }).boundingBox())!;
-  const row = (await toolbar.boundingBox())!;
-  expect(Math.abs(edit.y + edit.height / 2 - status.y - status.height / 2)).toBeLessThan(1);
-  expect(Math.abs(edit.x + edit.width - row.x - row.width)).toBeLessThan(1);
-  expect(edit.x).toBeGreaterThanOrEqual(status.x + status.width);
+  for (const name of ["Add TODO", "Edit project", "More", "Close"])
+    await expect(dialog.getByRole("button", { name, exact: true })).toBeInViewport({ ratio: 1 });
+  await dialog.getByRole("textbox", { name: "New TODO" }).fill("One more");
+  await page.keyboard.press("Enter");
+  await expect(dialog.getByRole("checkbox", { name: "One more" })).toHaveCount(1);
+  await expect(dialog.getByRole("textbox", { name: "New TODO" })).toHaveValue("");
+});
+
+test("goal metrics can be added, chosen and removed, but one always remains", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("./");
+  await tab(page, "More").click();
+  await page.getByRole("button", { name: "Goals", exact: true }).click();
+  await page.getByRole("button", { name: "New goal", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "Create goal", exact: true });
+  await editor.getByRole("textbox", { name: "Title", exact: true }).fill("Run");
+  await expect(editor.getByRole("button", { name: /^Remove metric/ })).toHaveCount(0);
+  await editor.getByRole("button", { name: "Add metric", exact: true }).click();
+  await editor.getByRole("textbox", { name: "Metric name" }).last().fill("Distance");
+  await editor.getByRole("radio", { name: "Show on the goal" }).last().check();
+  await editor.getByRole("button", { name: "Add metric", exact: true }).click();
+  await editor.getByRole("radio", { name: "Show on the goal" }).last().check();
+  // Removing the chosen metric chooses another one.
+  await editor.getByRole("button", { name: "Remove metric Metric" }).click();
+  await expect(editor.getByRole("radio", { name: "Show on the goal" }).first()).toBeChecked();
+  await editor.getByRole("radio", { name: "Show on the goal" }).last().check();
+  expect(await editor.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await editor.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(editor).toHaveCount(0);
+  const [goal] = await records(page, "goals");
+  expect(goal.metrics.map((metric: { name: string }) => metric.name)).toEqual(["Progress", "Distance"]);
+  expect(goal.primaryMetricId).toBe(goal.metrics[1].id);
 });
 
 test("project and goal detail popups use the full-height editor layout", async ({ page }) => {

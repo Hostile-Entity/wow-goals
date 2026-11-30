@@ -7,7 +7,7 @@ import { CopyNoteButton } from "./CopyNoteButton";
 import { Dialog } from "./Dialog";
 import { EntityEditorModal } from "./EntityEditorModal";
 import { NoteMoreMenu, TurnIntoMenu } from "./NoteMenus";
-import { NoteTitleField } from "./NoteTitleField";
+import { TitleField } from "./TitleField";
 import { addTypedTopic, TopicChoice, TopicPicker } from "./TopicPicker";
 import { useAction } from "./useAction";
 
@@ -121,7 +121,7 @@ export function NoteEditorModal({
         dirty={dirty}
         busy={busy}
         header={
-          <NoteTitleField
+          <TitleField
             fieldRef={titleRef}
             form={formId}
             value={title}
@@ -139,7 +139,7 @@ export function NoteEditorModal({
               disabled={action.pending}
               onChange={setTopics}
             />
-            <div className="note-editor-actions">
+            <div className="editor-actions">
               <button
                 type="button"
                 title="Uses the selected text, or the current line"

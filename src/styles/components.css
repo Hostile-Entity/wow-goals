@@ -369,7 +369,7 @@ dialog.modal::backdrop { background: var(--backdrop); }
 .modal-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-section); min-width: 0; }
 .modal-body > * { margin: 0; }
 .modal-body .row { align-items: end; }
-.modal-body summary:not(.section-toggle) { min-height: 44px; padding: 10px 0; color: var(--ice); font-size: .85rem; cursor: pointer; }
+.modal-body summary { min-height: 44px; padding: 10px 0; color: var(--ice); font-size: .85rem; cursor: pointer; }
 
 /* Full-height editor. The header and footer never cover what is being edited. */
 dialog:is(.entity-editor, .entity-detail) {
@@ -410,14 +410,13 @@ dialog[open]:is(.entity-editor, .entity-detail) { display: flex; flex-direction:
 
 .modal-footer {
   flex: none;
-  padding: 10px 20px max(10px, env(safe-area-inset-bottom));
+  padding: 2px 20px max(10px, env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
   background: var(--bg);
 }
-.modal-footer > .button-primary { width: 100%; }
-
-.entity-metadata { color: var(--muted); font-size: .85rem; }
-.entity-metadata p { margin: 0 0 6px; }
+.modal-footer > .editor-actions:first-child { padding-top: 8px; }
+/* With nothing beside it, such as in a new item, Save takes the whole line. */
+.editor-actions > .button-primary:only-child { width: 100%; }
 
 .conversion-notice {
   padding: 10px 14px;

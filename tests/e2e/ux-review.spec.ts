@@ -42,7 +42,7 @@ test("capture, process and pause an inbox of about 100 notes without losing mixe
   await note.getByRole("button", { name: "Open result" }).click();
   const result = page.getByRole("dialog", { name: "Edit task" });
   await expect(result.getByRole("textbox", { name: "Title" })).toHaveValue("Inbox note 97");
-  await result.getByRole("combobox", { name: "List" }).selectOption("Now");
+  await result.getByRole("radio", { name: "Now", exact: true }).check();
   await result.getByRole("button", { name: "Save", exact: true }).click();
   await expect(title).toHaveValue("Inbox note 96");
   await note.getByRole("button", { name: "Undo conversion" }).click();
@@ -107,7 +107,7 @@ test("weekly review and Projects show one linked task, advance after completion 
   await tab(page, "Projects").click();
   const card = page.locator("#item-project-project-a");
   await card.getByRole("button", { name: "Second linked task" }).click();
-  await editor.getByRole("button", { name: "Archive", exact: true }).click();
+  await moreAction(page, "Archive");
   await editor.getByRole("button", { name: "Close", exact: true }).click();
   await expect(card).toContainText("No open task");
 });
@@ -127,9 +127,19 @@ for (const theme of ["light", "wow"]) {
     await page.getByRole("button", { name: "New task", exact: true }).press("Enter");
     const editor = page.getByRole("dialog", { name: "Create task" });
     await editor.getByRole("textbox", { name: "Title" }).fill("Optional follow-up");
-    const priority = editor.getByRole("combobox", { name: "Priority" });
-    await expect(priority).toHaveValue("2");
-    await priority.selectOption({ label: "Optional" });
+    const priority = editor.getByRole("group", { name: "Priority" });
+    await expect(priority.getByRole("radio")).toHaveCount(4);
+    await expect(priority.getByRole("radio", { name: "Normal", exact: true })).toBeChecked();
+    // Arrow keys move between the choices, as in any group of radio buttons.
+    await priority.getByRole("radio", { name: "Normal", exact: true }).press("ArrowRight");
+    await expect(priority.getByRole("radio", { name: "Low", exact: true })).toBeChecked();
+    await page.keyboard.press("ArrowRight");
+    await expect(priority.getByRole("radio", { name: "Optional", exact: true })).toBeChecked();
+    for (const choice of await editor.locator(".choice").all()) {
+      const box = (await choice.boundingBox())!;
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+      expect(await choice.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
     await editor.getByRole("button", { name: "Save", exact: true }).press("Enter");
     const cards = page.locator(".task-list article");
     await expect(cards).toHaveCount(4);
@@ -145,7 +155,7 @@ for (const theme of ["light", "wow"]) {
       const style = getComputedStyle(card, "::before");
       return [style.width, style.backgroundColor];
     }));
-    expect(rails.map(([width]) => width)).toEqual(["3px", "3px", "3px", "3px"]);
+    expect(rails.map(([width]) => width)).toEqual(["5px", "5px", "5px", "5px"]);
     const colors = rails.map(([, color]) => color);
     expect(new Set(colors).size).toBe(4);
     if (theme === "wow")
