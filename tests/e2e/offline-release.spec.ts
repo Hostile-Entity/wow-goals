@@ -30,7 +30,7 @@ test("the unmodified production worker caches the whole release and opens every 
   for (const chunk of ["NoteMarkdown", "ReviewTab", "GoalMetricChartsModal"])
     expect(cached.paths.some((path) => path.startsWith(`/wow-goals/assets/${chunk}-`))).toBe(true);
   await page.getByRole("button", { name: "Open app settings" }).click();
-  await expect(page.getByText(`Version: v${version}`, { exact: true })).toBeVisible();
+  await expect(page.getByText(`Version v${version}`, { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Close", exact: true }).click();
 
   await request.post("/__test/outage");

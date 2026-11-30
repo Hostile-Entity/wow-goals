@@ -104,10 +104,11 @@ for (const keyless of [false, true]) {
     expect(meta.find(row => row.id === "status-schema").data).toBe(DB_VERSION);
 
     await page.getByRole("button", { name: "Open app settings" }).click();
-    const settings = page.getByRole("dialog", { name: "App Settings", exact: true });
-    await settings.getByText("One-time transition and restore safety", { exact: true }).click();
+    const settings = page.getByRole("dialog", { name: "Settings", exact: true });
+    await settings.getByRole("button", { name: "Safety copies", exact: true }).click();
     const download = page.waitForEvent("download");
-    await settings.getByRole("button", { name: "Export pre-Library-upgrade data", exact: true }).click();
+    await page.getByRole("dialog", { name: "Safety copies", exact: true })
+      .getByRole("button", { name: "Before the Library upgrade", exact: true }).click();
     const file = await download;
     expect(JSON.parse(await readFile((await file.path())!, "utf8"))).toEqual(safety.data);
     await settings.getByRole("button", { name: "Close", exact: true }).click();

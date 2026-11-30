@@ -619,7 +619,7 @@ export function useAppData(wantsLogs = false) {
   async function exportSafetySnapshot(which: "pre-v2" | "pre-v3" | "pre-v4" | "pre-v5" | "pre-v6" | "pre-v7" | "pre-import") {
     const saved = await getById("meta", which);
     if (!saved?.data) {
-      throw new Error("No safety snapshot exists yet.");
+      throw new Error("This device doesn’t have that safety copy.");
     }
     download(
       which !== "pre-import"

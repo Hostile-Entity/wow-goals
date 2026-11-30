@@ -474,10 +474,70 @@ textarea.title-field:focus-visible { outline: 0; box-shadow: inset 0 -2px var(--
 /* ---------- Settings and the log ---------- */
 
 .modal .card > .tags, .modal .card > .meta { margin: 4px 0 10px; }
-.settings-volume-row { display: flex; align-items: center; gap: 12px; }
-.settings-volume-slider { flex: 1; }
-.settings-volume-value { min-width: 56px; text-align: end; }
-.settings-theme-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.modal-footer > p { margin: 10px 0 0; }
+
+.settings-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; }
+.settings-section > h4 { font-weight: 400; }
+.settings-section > p { margin: 3px 0 0; }
+
+/* Related settings share one card, with a line between them. */
+.settings-group {
+  border: 1px solid var(--card-edge);
+  border-radius: var(--radius);
+  background: var(--card-bg);
+  box-shadow: var(--card-shadow);
+}
+.settings-group > * + * { border-top: 1px solid var(--line); }
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 52px;
+  padding: 7px 14px;
+  color: var(--text);
+  font-size: 1rem;
+  line-height: 1.4;
+  text-align: start;
+}
+.settings-row-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.settings-row-text .meta { display: block; }
+.settings-row > .meta { min-width: 0; overflow-wrap: anywhere; text-align: end; }
+:is(button, label).settings-row { cursor: pointer; }
+button.settings-row:hover { color: var(--ice); }
+button.settings-row.danger { color: var(--danger); }
+button.settings-row:focus-visible { outline-offset: -3px; }
+button.settings-row:disabled { cursor: not-allowed; }
+.settings-row > .icon:first-child { color: var(--ice); }
+.settings-row.danger > .icon:first-child { color: inherit; }
+.settings-row > .icon:last-child { width: 18px; height: 18px; color: var(--muted); }
+.settings-row[aria-expanded="true"] > .icon:last-child { transform: rotate(180deg); }
+
+/* The list covers its row, so tapping anywhere opens it. */
+.settings-select { position: relative; }
+.settings-select select {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  padding: 0 46px 0 14px;
+  border: 0;
+  appearance: none;
+  background: none;
+  text-align-last: right;
+  cursor: pointer;
+}
+.settings-select select:focus-visible { outline-offset: -3px; }
+.settings-select option { background: var(--raised); }
+.settings-select .icon { pointer-events: none; }
+
+.settings-volume-slider { flex: 1; min-height: 44px; margin-block: -4px; }
+.settings-volume-value { min-width: 48px; }
+
+.settings-debug { padding: 10px 14px 14px; }
+.settings-debug p { margin: 0 0 8px; }
+.settings-debug-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.settings-debug-actions button { padding-inline: 4px; }
 
 .log-view-page { position: relative; isolation: isolate; height: 100dvh; padding: 12px var(--page-inline); overflow: hidden; }
 .log-view-shell { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 10px; max-width: 760px; height: 100%; margin: 0 auto; }

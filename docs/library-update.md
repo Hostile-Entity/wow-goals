@@ -23,7 +23,7 @@ Text, dates, priorities, links and history don't change. No topics are created. 
 
 ## Safety copies
 
-- The original data is saved as `pre-v6`. To export it, go to **Settings → One-time transition and restore safety → Export pre-Library-upgrade data**.
+- The original data is saved as `pre-v6`. To export it, go to **Settings → Safety copies → Before the Library upgrade**.
 - An existing `pre-v5` copy is never overwritten. Someone upgrading straight from schema 4 or earlier gets only `pre-v6` for this step, plus the older copies their upgrade already made.
 - Repairing schema 6 data, such as a missing store, index, setting or version marker, never runs the upgrade again or replaces a safety copy.
 - New pre-restore copies record their schema. For older copies without one, the app works it out from the data so the exported file can still be restored.

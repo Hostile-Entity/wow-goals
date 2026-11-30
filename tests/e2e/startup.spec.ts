@@ -55,7 +55,7 @@ for (const theme of ["light", "wow"] as const) {
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     expect(await page.evaluate(() => localStorage.getItem("wowgoals-theme"))).toBe("light");
     await page.getByRole("button", { name: "Open app settings" }).click();
-    await page.getByRole("button", { name: "WOW", exact: true }).click();
+    await page.getByRole("radio", { name: "WOW", exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "wow");
     expect(await page.evaluate(() => localStorage.getItem("wowgoals-theme"))).toBe("wow");
   });

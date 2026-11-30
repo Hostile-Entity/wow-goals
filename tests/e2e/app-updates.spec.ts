@@ -44,7 +44,7 @@ test("installed worker version stays accurate and manual update preserves captur
     .getByRole("textbox", { name: "Add a note..." })
     .fill("Draft survives update");
   await page.getByRole("button", { name: "Open app settings" }).click();
-  await expect(page.getByText("Version: v31", { exact: true })).toBeVisible();
+  await expect(page.getByText("Version v31", { exact: true })).toBeVisible();
   await request.post("/__test/update");
   await page.evaluate(async () => {
     const reg = await navigator.serviceWorker.ready;
@@ -54,7 +54,7 @@ test("installed worker version stays accurate and manual update preserves captur
     Boolean((await navigator.serviceWorker.getRegistration())?.waiting),
   );
   // A waiting worker is NOT the installed version.
-  await expect(page.getByText("Version: v31", { exact: true })).toBeVisible();
+  await expect(page.getByText("Version v31", { exact: true })).toBeVisible();
   const staged = await context.newPage();
   await staged.goto("./");
   await expect(staged.getByRole("heading", { name: "Inbox", exact: true })).toBeVisible();
@@ -62,17 +62,17 @@ test("installed worker version stays accurate and manual update preserves captur
   await staged.close();
   page.once("dialog", (dialog) => dialog.accept());
   await page
-    .getByRole("button", { name: "Check for update", exact: true })
+    .getByRole("button", { name: /^Check for update/ })
     .click();
   await expect(
-    page.getByRole("dialog", { name: "App Settings", exact: true }),
+    page.getByRole("dialog", { name: "Settings", exact: true }),
   ).not.toBeVisible();
   await tab(page, "Inbox").click();
   await expect(
     page.getByRole("textbox", { name: "Add a note..." }),
   ).toHaveValue("Draft survives update");
   await page.getByRole("button", { name: "Open app settings" }).click();
-  await expect(page.getByText("Version: v32", { exact: true })).toBeVisible();
+  await expect(page.getByText("Version v32", { exact: true })).toBeVisible();
   expect(await entry()).toMatch(/-test32\.js$/);
   await context.setOffline(true);
   await page.reload();

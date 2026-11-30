@@ -83,7 +83,7 @@ test("Tasks reads no history, while Review, Complete Log and export keep it", as
   await expect(log.locator("article.log").first()).toContainText("delete-permanent");
   await log.close();
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Export data to JSON" }).click();
+  await page.getByRole("button", { name: "Export data" }).click();
   const exported = JSON.parse(await readFile((await (await download).path())!, "utf8"));
   expect(exported.data.logs).toHaveLength(12002);
   expect(exported.data.completions).toHaveLength(12001);

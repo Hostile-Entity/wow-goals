@@ -1,11 +1,16 @@
-import { useRef, useState } from "react";
+import { ReactNode, useId, useRef, useState } from "react";
+import { formatDateTime } from "../state/dates";
+import { ChoiceRow } from "./ChoiceRow";
 import { Dialog } from "./Dialog";
+import { Icon, IconName } from "./Icon";
 import { useAction } from "./useAction";
+
+type SafetyCopy = "pre-v2" | "pre-v3" | "pre-v4" | "pre-v5" | "pre-v6" | "pre-v7" | "pre-import";
 
 interface SettingsModalProps {
   lastBackupAt?: string;
   backupDue: boolean;
-  exportSafetySnapshot(which: "pre-v2" | "pre-v3" | "pre-v4" | "pre-v5" | "pre-v6" | "pre-v7" | "pre-import"): Promise<void>;
+  exportSafetySnapshot(which: SafetyCopy): Promise<void>;
   showDebugTools: boolean;
   setShowDebugTools(next: boolean): void;
   swVersion: string;
@@ -31,6 +36,66 @@ interface SettingsModalProps {
   setShowStatus(next: boolean): Promise<void>;
   setTheme(next: "light" | "wow"): Promise<void>;
   openCompleteLog(): void;
+}
+
+const themeOptions = [
+  { value: "light", label: "Light" },
+  { value: "wow", label: "WOW" },
+] as const;
+
+const hours = Array.from({ length: 24 }, (_, hour) => hour);
+
+const safetyCopies: readonly { value: SafetyCopy; label: string }[] = [
+  { value: "pre-import", label: "Before the last restore" },
+  { value: "pre-v7", label: "Before routines were removed" },
+  { value: "pre-v6", label: "Before the Library upgrade" },
+  { value: "pre-v5", label: "Before the status upgrade" },
+  { value: "pre-v4", label: "Before the interface upgrade" },
+  { value: "pre-v2", label: "Before the first upgrade" },
+];
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  const titleId = useId();
+  return (
+    <section className="settings-section" aria-labelledby={titleId}>
+      <h4 id={titleId} className="field-label">{title}</h4>
+      {children}
+    </section>
+  );
+}
+
+/** A setting that does something when tapped. */
+function ActionRow({ icon, label, detail, value, arrow, className = "", ...button }: {
+  icon: IconName;
+  label: string;
+  /** A quiet second line. */
+  detail?: string;
+  /** Shown on the right. */
+  value?: ReactNode;
+  arrow?: IconName;
+  className?: string;
+  disabled?: boolean;
+  "aria-expanded"?: boolean;
+  "aria-haspopup"?: "dialog";
+  onClick(): void;
+}) {
+  const detailId = useId();
+  return (
+    <button
+      type="button"
+      className={`settings-row ${className}`}
+      aria-describedby={detail ? detailId : undefined}
+      {...button}
+    >
+      <Icon name={icon} />
+      <span className="settings-row-text">
+        {label}
+        {detail && <span id={detailId} className="meta" aria-hidden="true">{detail}</span>}
+      </span>
+      {value && <span className="meta">{value}</span>}
+      {arrow && <Icon name={arrow} />}
+    </button>
+  );
 }
 
 export function SettingsModal({
@@ -66,117 +131,109 @@ export function SettingsModal({
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const action = useAction();
   const [info, setInfo] = useState("");
+  const [showSafetyCopies, setShowSafetyCopies] = useState(false);
 
   return (
     <Dialog
-      title="App Settings"
+      title="Settings"
+      className="entity-detail"
       close={closeSettingsPopup}
       busy={action.pending}
+      // Always visible, because most of these actions are further down.
+      footer={action.error ? <p className="action-error" role="alert">{action.error}</p>
+        : info && <p role="status">{info}</p>}
     >
-      {action.error && (
-        <p className="action-error" role="alert">
-          {action.error}
-        </p>
-      )}
-      {info && <p role="status">{info}</p>}
-      <div className="card">
-        <div className="title">Application Version</div>
-        <div className="tags">Version: {swVersion}</div>
-        <div className="actions">
-          <button
-            onClick={() => void checkForUpdates()}
-            disabled={isCheckingUpdate || isApplyingUpdate}
-          >
-            {isApplyingUpdate
-              ? "Applying update..."
-              : isCheckingUpdate
-                ? "Checking updates..."
-                : "Check for update"}
-          </button>
-          <button onClick={() => setShowDebugTools(!showDebugTools)}>
-            {showDebugTools ? "Hide debug tools" : "Debug tools"}
-          </button>
+      <ChoiceRow
+        label="Theme"
+        options={themeOptions}
+        value={theme}
+        onChange={(next) => void action.run(() => setTheme(next))}
+      />
+
+      <Section title="Preferences">
+        <div className="settings-group">
+          <label className="settings-row">
+            <span className="settings-row-text">Show status on cards</span>
+            <input
+              type="checkbox"
+              checked={showStatus}
+              onChange={(event) => {
+                const next = event.target.checked;
+                void action.run(() => setShowStatus(next));
+              }}
+            />
+          </label>
+          <label className="settings-row settings-select">
+            <span className="settings-row-text">New day starts at</span>
+            <select
+              value={dayStartHour}
+              onChange={(event) => {
+                const hour = Number(event.target.value);
+                void action.run(() => setDayStartHour(hour));
+              }}
+            >
+              {hours.map((hour) => (
+                <option key={hour} value={hour}>{String(hour).padStart(2, "0")}:00</option>
+              ))}
+            </select>
+            <Icon name="down" />
+          </label>
+          <div className="settings-row">
+            <span>Button sounds</span>
+            <input
+              className="settings-volume-slider"
+              type="range"
+              aria-label="Button click volume"
+              min={0}
+              max={100}
+              value={soundVolume}
+              onChange={(e) => {
+                void action.run(() =>
+                  setSoundVolume(Number(e.currentTarget.value)),
+                );
+              }}
+            />
+            <span className="meta settings-volume-value">
+              {soundVolume === 0 ? "Muted" : `${soundVolume}%`}
+            </span>
+          </div>
         </div>
-      </div>
-      <div className="card">
-        <div className="title">Data Management</div>
-        <div className="tags">
-          Data stays in this browser on this device. Installing the app does not
-          back it up. Persistent storage is requested when supported, but is not
-          a backup guarantee.
-        </div>
-        <p className="meta">
-          {lastBackupAt
-            ? `Last backup export requested: ${new Date(lastBackupAt).toLocaleString()}`
-            : "No backup exported yet."}{" "}
-          {backupDue
-            ? "A fresh backup is recommended."
-            : "Keep the downloaded file somewhere safe."}
-        </p>
-        <div className="actions">
-          <button
+      </Section>
+
+      <Section title="Backup">
+        <div className="settings-group">
+          <ActionRow
+            icon="download"
+            label="Export data"
+            detail={!lastBackupAt ? "No backup yet"
+              : `Last export: ${formatDateTime(lastBackupAt)}${backupDue ? " · Backup due" : ""}`}
             disabled={action.pending}
             onClick={() => void action.run(exportData)}
-          >
-            Export data to JSON
-          </button>
-          <button onClick={() => importInputRef.current?.click()}>
-            Import data from JSON
-          </button>
-          <button onClick={openCompleteLog}>Complete log</button>
-          <button
-            className="danger"
+          />
+          <ActionRow
+            icon="upload"
+            label="Import data"
+            detail="Replaces your current data"
             disabled={action.pending}
-            onClick={() => void action.run(deleteAllData)}
-          >
-            Delete all data
-          </button>
+            onClick={() => importInputRef.current?.click()}
+          />
+          <ActionRow
+            icon="history"
+            label="Safety copies"
+            arrow="right"
+            aria-haspopup="dialog"
+            onClick={() => setShowSafetyCopies(true)}
+          />
         </div>
-        <details>
-          <summary>One-time transition and restore safety</summary>
-          <p className="meta">
-            Existing TODO source text is unchanged. Old statuses map to the new
-            lifecycle. Priorities map 1 → High, 2 → Normal, 3+ → Low; the
-            original numeric rank is retained as a tie-breaker. Existing moved
-            deadlines are preserved, not guessed. The upgrade is atomic and runs
-            once. Pinned notes move to the Library and stay pinned. Focus tasks
-            move to Now unless they are planned for later. Routines are removed.
-            If there are any, a safety copy is kept.
-          </p>
-          <div className="actions">
-            <button onClick={() => void action.run(() => exportSafetySnapshot("pre-v7"))}>
-              Export pre-routine-removal data
-            </button>
-            <button onClick={() => void action.run(() => exportSafetySnapshot("pre-v6"))}>
-              Export pre-Library-upgrade data
-            </button>
-            <button onClick={() => void action.run(() => exportSafetySnapshot("pre-v5"))}>
-              Export pre-status-upgrade data
-            </button>
-            <button onClick={() => void action.run(() => exportSafetySnapshot("pre-v4"))}>
-              Export pre-interface-upgrade data
-            </button>
-            <button
-              onClick={() =>
-                void action.run(() => exportSafetySnapshot("pre-v2"))
-              }
-            >
-              Export original pre-upgrade data
-            </button>
-            <button
-              onClick={() =>
-                void action.run(() => exportSafetySnapshot("pre-import"))
-              }
-            >
-              Export pre-restore safety data
-            </button>
-          </div>
-        </details>
+        <p className="meta">
+          Your data is stored only in this browser, and installing the app
+          doesn’t back it up. Export it regularly and keep the file somewhere safe.
+        </p>
         <input
           ref={importInputRef}
           type="file"
           accept="application/json,.json"
-          style={{ display: "none" }}
+          hidden
           onChange={(e) => {
             const file = e.currentTarget.files?.[0];
             if (file) {
@@ -189,115 +246,87 @@ export function SettingsModal({
             e.currentTarget.value = "";
           }}
         />
-      </div>
-      <div className="card">
-        <div className="title">Day Boundary</div>
-        <div className="tags">
-          A new calendar day starts at {String(dayStartHour).padStart(2, "0")}
-          :00 local time.
-        </div>
-        <div className="actions">
-          <button
-            onClick={() => {
-              const raw = window.prompt(
-                "Set day boundary hour (0-23)",
-                String(dayStartHour),
-              );
-              if (raw === null) return;
-              const hour = Number(raw);
-              if (!Number.isFinite(hour) || hour < 0 || hour > 23) {
-                window.alert("Please enter an hour from 0 to 23.");
-                return;
-              }
-              void action.run(() => setDayStartHour(Math.trunc(hour)));
-            }}
-          >
-            Set Day Boundary
-          </button>
-        </div>
-      </div>
-      <div className="card">
-        <div className="title">Sound</div>
-        <div className="tags">Button click volume is muted by default.</div>
-        <div className="settings-volume-row">
-          <input
-            className="settings-volume-slider"
-            type="range"
-            aria-label="Button click volume"
-            min={0}
-            max={100}
-            value={soundVolume}
-            onChange={(e) => {
-              void action.run(() =>
-                setSoundVolume(Number(e.currentTarget.value)),
-              );
-            }}
+      </Section>
+
+      <Section title="App">
+        <div className="settings-group">
+          <ActionRow
+            icon="refresh"
+            label={isApplyingUpdate ? "Applying update…"
+              : isCheckingUpdate ? "Checking for update…"
+                : "Check for update"}
+            value={<><span className="visually-hidden">Version </span>{swVersion}</>}
+            disabled={isCheckingUpdate || isApplyingUpdate}
+            onClick={() => void checkForUpdates()}
           />
-          <div className="meta-row settings-volume-value">
-            {soundVolume === 0 ? "Muted" : `${soundVolume}%`}
-          </div>
+          <ActionRow icon="log" label="Complete log" arrow="right" onClick={openCompleteLog} />
+          <ActionRow
+            icon="tool"
+            label="Debug tools"
+            arrow="down"
+            aria-expanded={showDebugTools}
+            onClick={() => setShowDebugTools(!showDebugTools)}
+          />
+          {showDebugTools && (
+            <div className="settings-debug">
+              <p className="meta">
+                Logical day: {logicalDay} (offset{" "}
+                {logicalOffset >= 0 ? `+${logicalOffset}` : logicalOffset})
+              </p>
+              <div className="settings-debug-actions">
+                <button onClick={() => void action.run(decrementLogicalDay)}>-1 day</button>
+                <button onClick={() => void action.run(incrementLogicalDay)}>+1 day</button>
+                <button onClick={() => void action.run(resetLogicalDayToToday)}>Today</button>
+                <button
+                  onClick={() => {
+                    const day = window.prompt(
+                      "Set logical day YYYY-MM-DD",
+                      logicalDay,
+                    );
+                    if (day && /^\d{4}-\d{2}-\d{2}$/.test(day))
+                      void action.run(() => setLogicalDay(day));
+                  }}
+                >
+                  Set date
+                </button>
+              </div>
+            </div>
+          )}
         </div>
+      </Section>
+
+      <div className="settings-group">
+        <ActionRow
+          icon="trash"
+          label="Delete all data"
+          className="danger"
+          disabled={action.pending}
+          onClick={() => void action.run(deleteAllData)}
+        />
       </div>
-      <div className="card">
-        <div className="title">Display</div>
-        <div className="tags">Show or hide item status labels on cards.</div>
-        <div className="actions">
-          <button
-            onClick={() => void action.run(() => setShowStatus(!showStatus))}
-          >
-            {showStatus ? "Show status: On" : "Show status: Off"}
-          </button>
-        </div>
-      </div>
-      <div className="card">
-        <div className="title">Theme</div>
-        <div className="tags">Choose visual style.</div>
-        <div className="actions settings-theme-options">
-          <button
-            className={theme === "light" ? "active" : ""}
-            onClick={() => void action.run(() => setTheme("light"))}
-          >
-            Light
-          </button>
-          <button
-            className={theme === "wow" ? "active" : ""}
-            onClick={() => void action.run(() => setTheme("wow"))}
-          >
-            WOW
-          </button>
-        </div>
-      </div>
-      {showDebugTools && (
-        <div className="card">
-          <div className="title">Debug Date Control</div>
-          <div className="tags">
-            Logical Day: {logicalDay} (offset{" "}
-            {logicalOffset >= 0 ? `+${logicalOffset}` : logicalOffset})
+
+      {showSafetyCopies && (
+        <Dialog title="Safety copies" className="bottom-menu" close={() => setShowSafetyCopies(false)}>
+          <p className="meta">
+            The app keeps a copy of your data before a restore and before some
+            upgrades. Choose one to export.
+          </p>
+          <div className="menu-actions">
+            {safetyCopies.map(({ value, label }) => (
+              <button
+                key={value}
+                disabled={action.pending}
+                onClick={() => {
+                  // Errors appear in Settings, behind this menu.
+                  setShowSafetyCopies(false);
+                  void action.run(() => exportSafetySnapshot(value));
+                }}
+              >
+                <Icon name="download" />{label}
+              </button>
+            ))}
           </div>
-          <div className="actions">
-            <button onClick={() => void action.run(decrementLogicalDay)}>
-              -1 Day
-            </button>
-            <button onClick={() => void action.run(incrementLogicalDay)}>
-              +1 Day
-            </button>
-            <button onClick={() => void action.run(resetLogicalDayToToday)}>
-              Reset to Today
-            </button>
-            <button
-              onClick={() => {
-                const day = window.prompt(
-                  "Set logical day YYYY-MM-DD",
-                  logicalDay,
-                );
-                if (day && /^\d{4}-\d{2}-\d{2}$/.test(day))
-                  void action.run(() => setLogicalDay(day));
-              }}
-            >
-              Set Date
-            </button>
-          </div>
-        </div>
+        </Dialog>
       )}
     </Dialog>
   );

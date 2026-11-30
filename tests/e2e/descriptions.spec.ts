@@ -126,8 +126,8 @@ test("description toggles are Edit-colored text with a 44px tap area in both the
   const card = page.locator("#item-note-note-a");
   for (const theme of ["Light", "WOW"]) {
     await page.getByRole("button", { name: "Open app settings" }).click();
-    const settings = page.getByRole("dialog", { name: "App Settings", exact: true });
-    await settings.getByRole("button", { name: theme, exact: true }).click();
+    const settings = page.getByRole("dialog", { name: "Settings", exact: true });
+    await settings.getByRole("radio", { name: theme, exact: true }).click();
     await settings.getByRole("button", { name: "Close", exact: true }).click();
     const toggle = card.getByRole("button", { name: "Show more", exact: true });
     const edit = card.getByRole("button", { name: "Edit", exact: true });

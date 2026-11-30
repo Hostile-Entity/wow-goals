@@ -48,9 +48,11 @@ for (const theme of ["light", "wow"]) {
     await page.getByRole("button", { name: "Goals", exact: true }).click();
     await checkCard("#item-goal-goal-a");
     await page.getByRole("button", { name: "Open app settings" }).click();
-    const settings = page.getByRole("dialog", { name: "App Settings", exact: true });
+    const settings = page.getByRole("dialog", { name: "Settings", exact: true });
     await expect(settings.locator(".modal-body")).toHaveCSS("gap", "12px");
-    await expect(settings.locator(".card").first()).toHaveCSS("padding", "8px 14px");
+    await expect(settings.locator(".settings-row").first()).toHaveCSS("padding", "7px 14px");
+    for (const row of await settings.locator(".settings-row").all())
+      expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   });
 
   test(`compact ${theme} editor and detail spacing avoids stacked gaps without shrinking controls`, async ({ page, context }) => {

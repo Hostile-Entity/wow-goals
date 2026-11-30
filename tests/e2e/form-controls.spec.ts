@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { legacyFixture } from "../fixtures/legacy";
 import { archive, card, note, open, topic } from "./currentData";
-import { seedDatabase, tab } from "./helpers";
+import { records, seedDatabase, tab } from "./helpers";
 
 test.use({ timezoneId: "UTC" });
 test.beforeEach(async ({ request }) => {
@@ -120,4 +120,42 @@ test("new items are ready for typing their title, and editing one doesn't open t
   await expect(title).toBeFocused();
   await page.keyboard.type("!");
   await expect(title).toHaveValue("Call the vendor!");
+});
+
+test("Settings saves each choice, and messages stay visible after scrolling", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 600 });
+  await open(page, {});
+  await page.getByRole("button", { name: "Open app settings" }).click();
+  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
+  const saved = async () => (await records(page, "settings"))[0];
+
+  await settings.getByRole("radio", { name: "Light", exact: true }).click();
+  await expect.poll(async () => (await saved()).theme).toBe("light");
+  await settings.getByRole("combobox", { name: "New day starts at" }).selectOption("07:00");
+  await expect.poll(async () => (await saved()).dayStartHour).toBe(7);
+  const status = settings.getByRole("checkbox", { name: "Show status on cards" });
+  await status.click();
+  await expect(status).toBeChecked();
+  await expect.poll(async () => (await saved()).showStatus).toBe(true);
+
+  // Every row keeps its full height, even when they don't all fit.
+  const remove = settings.getByRole("button", { name: "Delete all data", exact: true });
+  await remove.scrollIntoViewIfNeeded();
+  await expect(remove).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => {
+    const group = document.querySelector("dialog[open] .modal-body > .settings-group:last-of-type")!;
+    return group.scrollHeight <= group.clientHeight;
+  })).toBe(true);
+
+  const copies = settings.getByRole("button", { name: "Safety copies", exact: true });
+  await copies.click();
+  const menu = page.getByRole("dialog", { name: "Safety copies", exact: true });
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(copies).toBeFocused();
+  await copies.click();
+  await menu.getByRole("button", { name: "Before the last restore", exact: true }).click();
+  await expect(menu).toHaveCount(0);
+  await expect(settings.getByRole("alert")).toBeInViewport({ ratio: 1 });
+  expect(await settings.locator(".modal-body").evaluate((body) => body.scrollWidth <= body.clientWidth)).toBe(true);
 });
