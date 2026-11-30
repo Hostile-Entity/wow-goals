@@ -1,8 +1,10 @@
 # Status update and one-time migration safety
 
+Historical schema-5 release notes. For the current schema 7 upgrade, see [routines removal and migration safety](../routines-removal.md).
+
 This is a one-time upgrade for the existing single user's installation, not a second database or parallel old/new application. The IndexedDB name remains `wow-goals-db` and the GitHub Pages origin/path remain unchanged.
 
-## Current views
+## Views in this update
 
 | Category | Views (plus All items everywhere) |
 | --- | --- |

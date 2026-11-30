@@ -29,13 +29,14 @@ npm run dev
 npm test
 npm run build
 npx playwright install chromium
-npm run test:e2e
+npm run test:e2e          # desktop and mobile
+npm run test:e2e:mobile   # faster everyday check
 npm audit
 ```
 
-Browser tests serve the production build on loopback port 4173 under the GitHub Pages base path (`PLAYWRIGHT_PORT=4183 npm run test:e2e` selects another port). They use isolated test data, not your installed app's database. Service workers register only in production builds.
+Both browser test commands build the app first. They run 4 tests at a time, each worker with its own local server on ports 4173–4176, under the GitHub Pages base path. Some tests change how their server behaves, so workers can't share one. `PLAYWRIGHT_PORT=4183 npm run test:e2e` uses ports 4183–4186 instead. To debug a failure, record traces with `npm run test:e2e -- --trace=retain-on-failure`. They use isolated test data, not your installed app's database. Service workers register only in production builds.
 
-`npm run release:check` runs a locked install, a fresh type-check/build, unit tests, and desktop/mobile Chromium tests. Deployment runs this gate automatically; install the Playwright Chromium binary first. See [startup measurements](docs/startup-performance.md) for the benchmark and the remaining physical-device checks.
+`npm run release:check` runs a locked install, a fresh build that type-checks the app and tests, unit tests, and desktop/mobile Chromium tests. Deployment runs this gate automatically; install the Playwright Chromium binary first. See [startup measurements](docs/startup-performance.md) for the benchmark and the remaining physical-device checks.
 
 ## Organization
 
@@ -56,8 +57,8 @@ Publishes to `https://hostile-entity.github.io/wow-goals/`.
 
 **Before this update, export your existing data to a file.** The new app upgrades the existing IndexedDB once, in one transaction, and keeps an exportable original snapshot. Close old app tabs/windows so they do not block the upgrade. Do not clear browser storage or redeploy the old build after transitioning.
 
-The current schema 7 upgrade is documented in [Routines removal and migration safety](docs/routines-removal.md). The schema 6 upgrade is documented in [Library update and migration safety](docs/library-update.md). The earlier schema 5 upgrade is documented in [status update and migration safety](docs/status-update.md).
+The current schema 7 upgrade is documented in [Routines removal and migration safety](docs/routines-removal.md). The schema 6 upgrade is documented in [Library update and migration safety](docs/library-update.md). The earlier schema 5 upgrade is documented in [status update and migration safety](docs/archive/status-update.md).
 
-See [the product update and migration notes](docs/product-update.md) for every selected decision, exact mappings, safety behavior and validation scope. Persistent browser storage and a PWA installation are not substitutes for an off-device backup.
+The archived [product update notes](docs/archive/product-update.md) cover the schema 2 decisions, mappings, safety behavior and validation scope. Persistent browser storage and a PWA installation are not substitutes for an off-device backup.
 
-The [interface update notes](docs/interface-update.md) document the selected review options, phone usability corrections and non-destructive upgrades.
+The archived [interface update notes](docs/archive/interface-update.md) document the schema 4 review options, phone usability corrections and non-destructive upgrades.
