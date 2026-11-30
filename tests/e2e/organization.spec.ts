@@ -1,6 +1,6 @@
 import { expect, Page, test } from "@playwright/test";
 import { legacyFixture } from "../fixtures/legacy";
-import { records, seedDatabase, tab } from "./helpers";
+import { moreAction, openMore, records, seedDatabase, tab } from "./helpers";
 
 test.use({ timezoneId: "UTC" });
 test.beforeEach(async ({ request }) => {
@@ -16,8 +16,10 @@ const find = async (page: Page, store: string, id: string) =>
 async function archive(page: Page, id: string) {
   await card(page, id).getByRole("button", { name: "Edit", exact: true }).click();
   const editor = page.getByRole("dialog", { name: "Edit note" });
-  await editor.getByRole("button", { name: "Archive", exact: true }).click();
-  await expect(editor.getByRole("button", { name: /^Unarchive/ })).toBeVisible();
+  await moreAction(page, "Archive");
+  await expect(editor.getByRole("status")).toHaveText("Moved to the archive.");
+  await expect((await openMore(page)).getByRole("button", { name: /^Unarchive/ })).toBeVisible();
+  await page.keyboard.press("Escape");
   await editor.getByRole("button", { name: "Close" }).click();
   await expect(editor).toHaveCount(0);
 }
@@ -61,7 +63,7 @@ test("a topic page captures, archives with Undo, renames and deletes without los
   await page.getByRole("textbox", { name: "Add a note..." }).fill("Inbox draft");
   await tab(page, "Library").click();
   await expect(page.getByRole("textbox", { name: "Add a note..." })).toHaveCount(0);
-  await page.getByRole("button", { name: "+ Topic" }).click();
+  await page.getByRole("button", { name: "New topic" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("textbox", { name: "Name" }).fill(" deep  WORK ");
   await dialog.getByRole("button", { name: "Save" }).click();
@@ -81,18 +83,19 @@ test("a topic page captures, archives with Undo, renames and deletes without los
   expect(book).toMatchObject({ status: "reference", topicIds: [books.id], description: "By someone" });
 
   await archive(page, book.id);
-  await expect(page.getByRole("button", { name: "Archived (1)", exact: true })).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("button", { name: "Archived 1", exact: true })).toHaveAttribute("aria-expanded", "false");
   await expect(card(page, book.id)).toHaveCount(0);
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(card(page, book.id)).toBeVisible();
   expect(await find(page, "notes", book.id)).toEqual(book);
   await archive(page, book.id);
-  await page.getByRole("button", { name: "Archived (1)", exact: true }).click();
+  await page.getByRole("button", { name: "Archived 1", exact: true }).click();
   await card(page, book.id).getByRole("button", { name: "Edit", exact: true }).click();
-  await dialog.getByRole("button", { name: "Unarchive to Library" }).click();
+  await moreAction(page, "Unarchive to Library");
+  await expect(dialog).toHaveCount(1);
   await dialog.getByRole("button", { name: "Close" }).click();
   await expect(card(page, book.id)).not.toHaveClass(/is-dimmed/);
-  await expect(page.getByRole("button", { name: /^Archived \(/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Archived \d/ })).toHaveCount(0);
   await expect(card(page, book.id).getByRole("button")).toHaveText(["Edit"]);
 
   await page.getByRole("button", { name: "Edit topic Books" }).click();
@@ -221,6 +224,8 @@ test("Inbox review opens the next note after a first topic is saved, and stays i
   const title = editor.getByRole("textbox", { name: "Title" });
   await expect(title).toHaveValue("newer");
   await title.fill("newer, edited");
+  await editor.getByRole("button", { name: "Other", exact: true }).click();
+  await expect(editor.getByRole("textbox", { name: "New topic" })).toBeFocused();
   await editor.getByRole("textbox", { name: "New topic" }).fill("Ideas");
   await editor.getByRole("textbox", { name: "New topic" }).press("Enter");
   await expect(editor.getByRole("button", { name: "Ideas" })).toHaveAttribute("aria-pressed", "true");
@@ -258,7 +263,7 @@ test("planned tasks return on the custom day, and Undo after Done leaves nothing
   const region = (name: string) => page.getByRole("region", { name: new RegExp(`^${name}`) });
   await expect(region("Now")).toContainText("Working");
   await expect(page.locator("#item-task-Dream")).toBeHidden();
-  await page.getByText("Someday (1)", { exact: true }).click();
+  await page.getByText("Someday 1").click();
   await expect(page.locator("#item-task-Dream")).toBeVisible();
 
   const editor = page.getByRole("dialog", { name: "Edit task" });
@@ -309,12 +314,12 @@ for (const theme of ["light", "wow"]) {
     const less = target.getByRole("button", { name: "Show less" });
     const reachable = async () => {
       const button = (await less.boundingBox())!;
-      const top = (await page.locator(".sticky-head").boundingBox())!;
+      const top = (await page.locator(".section-head").boundingBox())!;
       const composer = (await page.locator(".notes-composer").boundingBox())!;
       expect(button.y).toBeGreaterThanOrEqual(top.y + top.height);
       expect(button.y + button.height).toBeLessThanOrEqual(composer.y);
-      const style = await less.evaluate((element) => getComputedStyle(element));
-      expect(style.backgroundImage !== "none" || style.backgroundColor !== "rgba(0, 0, 0, 0)").toBe(true);
+      const background = await less.locator("> span").evaluate((element) => getComputedStyle(element).backgroundColor);
+      expect(background).not.toBe("rgba(0, 0, 0, 0)");
     };
     for (const offset of [600, 1500, 2500]) {
       await main.evaluate((element, top) => { element.scrollTop = top; }, offset);
@@ -338,7 +343,7 @@ for (const theme of ["light", "wow"]) {
     await expect(target.getByRole("button", { name: "Show more" })).toBeVisible();
     await page.waitForTimeout(300); // Let the list finish measuring before checking its position.
     await expect(target.locator(".note-title")).toBeInViewport({ ratio: 1 });
-    const head = (await page.locator(".sticky-head").boundingBox())!;
+    const head = (await page.locator(".section-head").boundingBox())!;
     expect((await target.boundingBox())!.y).toBeGreaterThanOrEqual(head.y + head.height);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
@@ -405,7 +410,7 @@ test("two tasks are made from one unsaved note, which keeps its text and can lat
     element.focus();
     element.setSelectionRange(from, to);
   }, [start, end]);
-  const make = editor.getByRole("button", { name: "Make task" });
+  const make = editor.getByRole("button", { name: "Add task" });
   const press = () => isMobile ? make.tap() : make.click();
   await press();
   const maker = page.getByRole("dialog", { name: "Create task" });
@@ -441,7 +446,7 @@ test("two tasks are made from one unsaved note, which keeps its text and can lat
   await made.getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByRole("dialog", { name: "Edit task" }).getByRole("button", { name: "Meeting" }).click();
   page.once("dialog", (confirm) => confirm.accept());
-  await editor.getByRole("button", { name: "Delete", exact: true }).click();
+  await moreAction(page, "Delete note");
   await expect(editor).toHaveCount(0);
   await made.getByRole("button", { name: "Edit", exact: true }).click();
   await expect(page.getByText("The note this task was made from was deleted.")).toBeVisible();
@@ -503,9 +508,9 @@ for (const theme of ["light", "wow"]) {
     const notice = (await page.locator(".undo-notice").boundingBox())!;
     const composer = (await page.locator(".notes-composer").boundingBox())!;
     expect(notice.y + notice.height).toBeLessThanOrEqual(composer.y);
-    await page.getByRole("button", { name: "Archived (1)", exact: true }).click();
+    await page.getByRole("button", { name: "Archived 1", exact: true }).click();
     await card(page, "n").getByRole("button", { name: "Edit", exact: true }).click();
-    expect(await contrast(".topic-chips button.active")).toBeGreaterThanOrEqual(4.5);
+    expect(await contrast('.topic-choice[aria-pressed="true"]')).toBeGreaterThanOrEqual(4.5);
     await fits();
     await page.keyboard.press("Escape");
     await tab(page, "Tasks").click();
@@ -553,10 +558,10 @@ test("editing a note doesn't move it, but moves its topic to the top", async ({ 
   await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: "Back to Library" }).click();
-  const topics = page.locator(".library-row.topic-tone .title");
+  const topics = page.locator(".topic-row .title");
   await expect(topics).toHaveText(["Old topic", "New topic"]);
   // Adding a note to a topic counts as activity too.
-  await page.getByRole("button", { name: /^New topic/ }).click();
+  await page.getByRole("button", { name: /^New topic \d/ }).click();
   await page.getByRole("textbox", { name: "Add a note..." }).fill("Fresh");
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.getByText("Fresh", { exact: true })).toBeVisible();
@@ -568,7 +573,7 @@ test("editing a note doesn't move it, but moves its topic to the top", async ({ 
 });
 
 for (const theme of ["light", "wow"]) {
-  test(`note editors and the Inbox offer the five most recent topics on one line in ${theme}`, async ({ page }) => {
+  test(`note editors and Add to topic offer the five most recent topics on one line in ${theme}`, async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
     // Newest first. The last two are not among the five.
     const names = ["To buy", "A very long topic name about work", "Ideas", "Conversations with friends",
@@ -598,11 +603,40 @@ for (const theme of ["light", "wow"]) {
       if (page.viewportSize()!.width > 320) expect(layout.short).toEqual([false, true, false, true, true]);
       expect(layout.scrolls).toBe(false);
     }
+    // The editor's line scrolls sideways instead of shortening names, and shows there is more.
+    const choices = page.locator(".topic-choice-name");
+    async function checkEditorLine(expected: string[]) {
+      await expect(choices).toHaveText(expected);
+      const layout = await page.locator(".topic-line").evaluate((element) => {
+        const buttons = [...element.children].map((button) => button.getBoundingClientRect());
+        const dialog = element.closest("dialog")!;
+        return {
+          rows: new Set(buttons.map(({ top }) => Math.round(top))).size,
+          smallest: Math.min(...buttons.flatMap(({ width, height }) => [width, height])),
+          more: element.scrollWidth - element.clientWidth - element.scrollLeft > 1,
+          scrolls: [dialog, ...dialog.querySelectorAll(".modal-body, .modal-footer")]
+            .some((el) => el.scrollWidth > el.clientWidth + 1),
+        };
+      });
+      expect(layout.rows).toBe(1);
+      expect(layout.smallest).toBeGreaterThanOrEqual(43.5);
+      // The edge fade is measured a frame after the editor opens.
+      if (layout.more) await expect(page.locator(".topic-line")).toHaveAttribute("data-more-end", "");
+      else await expect(page.locator(".topic-line")).not.toHaveAttribute("data-more-end");
+      expect(layout.scrolls).toBe(false);
+    }
     await card(page, "n").getByRole("button", { name: "Edit", exact: true }).click();
     const editor = page.getByRole("dialog", { name: "Edit note" });
-    await line.getByRole("button", { name: "Ideas", exact: true }).click();
-    await line.getByRole("button", { name: names[4], exact: true }).click();
-    await checkLine();
+    await checkEditorLine(names.slice(0, 5));
+    await expect(page.locator(".topic-line")).toHaveAttribute("data-more-end", "");
+    for (const name of ["Ideas", names[4]]) {
+      const choice = editor.getByRole("button", { name, exact: true });
+      await choice.click();
+      await expect(choice).toHaveAttribute("aria-pressed", "true");
+      await expect(choice.locator("svg")).toHaveCount(1); // Not only a color
+    }
+    await checkEditorLine(names.slice(0, 5));
+    await editor.getByRole("button", { name: "Other", exact: true }).click();
     // Other topics can be added by name, then removed again.
     await expect(editor.locator("datalist option")).toHaveCount(2);
     const name = editor.getByRole("combobox", { name: "Other or new topic" });
@@ -613,18 +647,25 @@ for (const theme of ["light", "wow"]) {
     await editor.getByRole("button", { name: "Seventh", exact: true }).click();
     await expect(editor.getByRole("button", { name: "Seventh", exact: true })).toHaveCount(0);
     await expect(editor.getByRole("button", { name: "Sixth", exact: true })).toHaveAttribute("aria-pressed", "true");
-    await checkLine();
-    await page.setViewportSize({ width: 390, height: 640 });
-    await checkLine();
-    await page.setViewportSize({ width: 320, height: 640 });
+    await expect(editor.getByRole("button", { name: "Sixth", exact: true })).toBeInViewport({ ratio: 1 });
+    await checkEditorLine(["Sixth", ...names.slice(0, 5)]);
+    // Closing the text box adds what was typed, instead of hiding it.
+    await name.fill("Brand new");
+    await editor.getByRole("button", { name: "Other", exact: true }).click();
+    await expect(name).toHaveCount(0);
+    await checkEditorLine(["Brand new", "Sixth", ...names.slice(0, 5)]);
     page.once("dialog", (confirm) => confirm.accept());
     await page.keyboard.press("Escape");
     await expect(editor).toHaveCount(0);
+    expect(await records(page, "topics")).toHaveLength(names.length);
 
     await page.getByRole("button", { name: "Select notes" }).click();
     await page.getByRole("checkbox", { name: "Select n", exact: true }).check();
     await page.getByRole("button", { name: "Add to topic" }).click();
     await checkLine();
+    await page.setViewportSize({ width: 390, height: 640 });
+    await checkLine();
+    await page.setViewportSize({ width: 320, height: 640 });
     await page.getByRole("combobox", { name: "Other or new topic" }).fill("SEVENTH");
     await page.getByRole("dialog").getByRole("button", { name: "Add", exact: true }).click();
     await expect(page.getByText("Added 1 note to Seventh.")).toBeVisible();
@@ -633,14 +674,15 @@ for (const theme of ["light", "wow"]) {
     // The Library uses the same order. Its notes also show their own other topics.
     const order = ["Seventh", ...names.slice(0, 6)];
     await card(page, "m").getByRole("button", { name: "Edit", exact: true }).click();
-    await expect(line.locator(".topic-chip-name")).toHaveText(order.slice(0, 5));
+    await checkEditorLine(order.slice(0, 5));
     await page.keyboard.press("Escape");
     await tab(page, "Library").click();
-    await expect(page.locator(".library-row.topic-tone .title")).toHaveText(order);
+    await expect(page.locator(".topic-row .title")).toHaveText(order);
     await page.getByRole("button", { name: /^All notes/ }).click();
     await card(page, "lib").getByRole("button", { name: "Edit", exact: true }).click();
-    await expect(line.locator(".topic-chip-name")).toHaveText(order.slice(0, 5));
-    await expect(editor.locator(".topic-chip-name")).toHaveText(["Sixth", ...order.slice(0, 5)]);
+    // Its own topic comes first, where it can be seen.
+    await checkEditorLine(["Sixth", ...order.slice(0, 5)]);
+    await expect(choices.first()).toBeInViewport({ ratio: 1 });
     // A saved topic that is turned off by mistake can be turned back on.
     const sixth = editor.getByRole("button", { name: "Sixth", exact: true });
     await sixth.click();
@@ -663,23 +705,25 @@ test("new items are ready for typing their title, and editing one doesn't open t
     await expect(dialog).toHaveCount(0);
   }
   await tab(page, "Library").click();
-  await create("+ Topic", "Name");
+  await create("New topic", "Name");
   await tab(page, "Tasks").click();
-  await create("+ Task");
+  await create("New task");
   await tab(page, "Projects").click();
-  await create("+ Project");
+  await create("New project");
   await tab(page, "More").click();
   await expect(page.locator(".more-tabs button")).toHaveText(["Review", "Goals"]);
   await page.getByRole("button", { name: "Goals", exact: true }).click();
-  await create("+ Goal");
+  await create("New goal");
 
   await tab(page, "Inbox").click();
   await card(page, "n").getByRole("button", { name: "Edit", exact: true }).click();
   await expect(dialog.getByRole("button", { name: "Close" })).toBeFocused();
-  await expect(dialog.locator(".convert-actions button")).toHaveText(["Task", "Project", "Goal"]);
+  await dialog.getByRole("button", { name: "Turn into…" }).click();
+  await expect(page.locator(".bottom-menu .menu-actions button")).toHaveText(["Task", "Project", "Goal"]);
+  await page.keyboard.press("Escape");
   // Typing continues after a title that is already filled in.
   await dialog.getByRole("textbox", { name: "Description" }).focus();
-  await dialog.getByRole("button", { name: "Make task" }).click();
+  await dialog.getByRole("button", { name: "Add task" }).click();
   const title = page.getByRole("dialog", { name: "Create task" }).getByRole("textbox", { name: "Title" });
   await expect(title).toBeFocused();
   await page.keyboard.type("!");
@@ -736,13 +780,18 @@ for (const theme of ["light", "wow"]) {
         const [x, y] = [light(a), light(b)];
         return (Math.max(x, y) + .05) / (Math.min(x, y) + .05);
       };
+      /** The nearest solid color behind the element */
+      const behind = (element: Element | null) => {
+        for (let node = element; node; node = node.parentElement) {
+          const color = getComputedStyle(node).backgroundColor;
+          if (/^rgb\(/.test(color)) return color;
+        }
+        return "white";
+      };
       return elements.map((element) => {
-        const style = getComputedStyle(element);
-        return {
-          text: ratio(style.color, style.backgroundColor),
-          edge: ratio(style.borderInlineStartColor, style.backgroundColor),
-          color: style.borderInlineStartColor,
-        };
+        const back = behind(element);
+        const color = getComputedStyle(element.querySelector(".ribbon")!).backgroundColor;
+        return { text: ratio(getComputedStyle(element).color, back), edge: ratio(color, back), color };
       });
     });
     async function checkAll(selector: string) {
@@ -751,31 +800,30 @@ for (const theme of ["light", "wow"]) {
       expect(new Set(found.slice(0, 11).map(({ color }) => color)).size).toBe(10);
       for (const { text, edge } of found) {
         expect(text).toBeGreaterThanOrEqual(4.5);
-        // Edges and dots need 3:1 to be seen.
+        // Ribbons need 3:1 to be seen.
         expect(edge).toBeGreaterThanOrEqual(3);
       }
       expect(await page.evaluate(() => [...document.querySelectorAll(".main, dialog[open], .modal-body")]
         .filter((element) => element.scrollWidth > element.clientWidth + 1).length)).toBe(0);
     }
     await tab(page, "Library").click();
-    await checkAll(".library-row.topic-tone");
+    await checkAll(".topic-row");
     // Names and counts are centered, in All notes as well as in topics.
     const offCenter = await page.locator(".library-row").evaluateAll((rows) => rows.flatMap((row) => {
       const middle = (element: Element) => {
         const { top, bottom } = element.getBoundingClientRect();
         return (top + bottom) / 2;
       };
-      return [...row.children].map((text) => Math.abs(middle(text) - middle(row)));
+      return [...row.querySelectorAll(".title, .count")].map((text) => Math.abs(middle(text) - middle(row)));
     }));
     expect(offCenter).toHaveLength(24);
     expect(Math.max(...offCenter)).toBeLessThanOrEqual(1);
-    await expect(page.locator(".library-row.topic-tone .meta-row").first())
-      .toHaveCSS("color", await page.locator(".library-row.topic-tone .title").first()
-        .evaluate((element) => getComputedStyle(element).color));
+    // A dotted line never ends with a cut-off dot.
+    await expect(page.locator(".leader").first()).toHaveCSS("background-repeat", "space");
     await page.getByRole("button", { name: /^All notes/ }).click();
     await checkAll(".topic-label");
     await card(page, "n").getByRole("button", { name: "Edit", exact: true }).click();
-    await checkAll(".topic-chip.active");
+    await checkAll('.topic-choice[aria-pressed="true"]');
     await page.keyboard.press("Escape");
 
     await page.getByRole("button", { name: "Back to Library" }).click();

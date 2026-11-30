@@ -1,6 +1,6 @@
 import { expect, Page, test } from "@playwright/test";
 import { legacyFixture } from "../fixtures/legacy";
-import { records, seedDatabase, tab } from "./helpers";
+import { moreAction, openMore, records, seedDatabase, tab, turnInto } from "./helpers";
 
 test.use({ timezoneId: "UTC" });
 test.beforeEach(async ({ request }) => {
@@ -53,15 +53,17 @@ test("pinned notes sort first, conversion archives them, and undo restores the p
   await expect(page.locator(".note-card").first()).toHaveAttribute("id", "item-note-newer-note");
   await note.getByRole("button", { name: "Edit", exact: true }).click();
   const editor = page.getByRole("dialog", { name: "Edit note", exact: true });
-  await editor.getByRole("button", { name: "Pin", exact: true }).click();
-  await expect(editor.getByRole("button", { name: "Unpin", exact: true })).toBeVisible();
+  await moreAction(page, "Pin");
+  await expect(editor.getByRole("status")).toHaveText("Pinned.");
+  await expect((await openMore(page)).getByRole("button", { name: "Unpin", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
   // Pinning from this editor must not make its own later edits look stale.
   await editor.getByRole("textbox", { name: "Title" }).fill("Edited after pinning");
   await editor.getByRole("button", { name: "Save", exact: true }).click();
   await expect(editor).toHaveCount(0);
   await expect(page.locator(".note-card").first()).toHaveAttribute("id", "item-note-note-a");
   await note.getByRole("button", { name: "Edit", exact: true }).click();
-  await editor.getByRole("button", { name: "Task", exact: true }).click();
+  await turnInto(page, "Task");
   const result = page.getByRole("dialog", { name: "Edit task", exact: true });
   await expect(result.getByRole("button", { name: "Back to Library" })).toBeVisible();
   expect((await records(page, "notes")).find(row => row.id === "note-a"))

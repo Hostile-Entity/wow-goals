@@ -44,7 +44,7 @@ test("the unmodified production worker caches the whole release and opens every 
   await tab(page, "Inbox").click();
   await expect(page.getByText("Saved message", { exact: true })).toBeVisible();
   await tab(page, "Tasks").click();
-  await expect(page.getByRole("button", { name: "+ Task" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New task" })).toBeVisible();
   await tab(page, "Projects").click();
   await expect(page.getByText("Website project", { exact: true })).toBeVisible();
   await tab(page, "More").click();

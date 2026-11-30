@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { legacyFixture } from "../fixtures/legacy";
-import { records, seedDatabase, tab } from "./helpers";
+import { moreAction, records, seedDatabase, tab, turnInto } from "./helpers";
 
 test.use({ timezoneId: "UTC" });
 test.beforeEach(async ({ request }) => {
@@ -28,15 +28,15 @@ test("capture, process and pause an inbox of about 100 notes without losing mixe
   const note = page.getByRole("dialog", { name: "Edit note" });
   const title = note.getByRole("textbox", { name: "Title" });
   await expect(title).toHaveValue("Mixed notes");
-  await note.getByRole("button", { name: "Make task" }).click();
+  await note.getByRole("button", { name: "Add task" }).click();
   const task = page.getByRole("dialog", { name: "Create task" });
   await task.getByRole("textbox", { name: "Title" }).fill("Call the vendor");
   await task.getByRole("button", { name: "Save", exact: true }).click();
   await expect(title).toHaveValue("Mixed notes");
   await expect(note.getByRole("textbox", { name: "Description" })).toHaveValue("Call the vendor\nSave the link");
-  await note.getByRole("button", { name: "Archive", exact: true }).click();
+  await moreAction(page, "Archive");
   await expect(title).toHaveValue("Inbox note 97");
-  await note.getByRole("button", { name: "Task", exact: true }).click();
+  await turnInto(page, "Task");
   await expect(title).toHaveValue("Inbox note 96");
   await expect(note.getByRole("button", { name: "Undo conversion" })).toBeVisible();
   await note.getByRole("button", { name: "Open result" }).click();
@@ -48,7 +48,7 @@ test("capture, process and pause an inbox of about 100 notes without losing mixe
   await note.getByRole("button", { name: "Undo conversion" }).click();
   await expect(note.getByRole("alert")).toContainText("has been used or changed");
   await note.getByRole("button", { name: "Dismiss" }).click();
-  await note.getByRole("button", { name: "Task", exact: true }).click();
+  await turnInto(page, "Task");
   await expect(title).toHaveValue("Inbox note 95");
   await note.getByRole("button", { name: "Undo conversion" }).click();
   await expect(note.getByRole("button", { name: "Undo conversion" })).toHaveCount(0);
@@ -76,13 +76,13 @@ test("a stale disposition stays on the note and the final successful disposition
   await otherNote.getByRole("textbox", { name: "Title" }).fill("Revised elsewhere");
   await otherNote.getByRole("button", { name: "Save", exact: true }).click();
   await expect(otherNote).toHaveCount(0);
-  await note.getByRole("button", { name: "Archive", exact: true }).click();
+  await moreAction(page, "Archive");
   await expect(note.getByRole("alert")).toContainText("changed in another view");
   await expect(note.getByRole("textbox", { name: "Title" })).toHaveValue("Saved message");
   await note.getByRole("button", { name: "Close", exact: true }).click();
   await review.click();
   await expect(note.getByRole("textbox", { name: "Title" })).toHaveValue("Revised elsewhere");
-  await note.getByRole("button", { name: "Archive", exact: true }).click();
+  await moreAction(page, "Archive");
   await expect(note).toHaveCount(0);
   await expect(review).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Weekly Review" })).toBeVisible();
@@ -124,7 +124,7 @@ for (const theme of ["light", "wow"]) {
     await seedDatabase(page, data);
     await page.goto("./");
     await tab(page, "Tasks").press("Enter");
-    await page.getByRole("button", { name: "+ Task", exact: true }).press("Enter");
+    await page.getByRole("button", { name: "New task", exact: true }).press("Enter");
     const editor = page.getByRole("dialog", { name: "Create task" });
     await editor.getByRole("textbox", { name: "Title" }).fill("Optional follow-up");
     const priority = editor.getByRole("combobox", { name: "Priority" });
@@ -134,20 +134,22 @@ for (const theme of ["light", "wow"]) {
     const cards = page.locator(".task-list article");
     await expect(cards).toHaveCount(4);
     await expect(cards.getByText(/^(Normal|Low|High|Optional)$/)).toHaveCount(0);
-    await expect(page.locator("#item-task-normal .card-footer-left .task-deadline-due")).toHaveText("Due today");
-    await expect(page.locator("#item-task-task-a .card-footer-left .task-deadline-due")).toHaveText(/Overdue by/);
+    await expect(page.locator("#item-task-normal .card-footer-left .task-deadline-today")).toHaveText("Due today");
+    await expect(page.locator("#item-task-task-a .card-footer-left .task-deadline-overdue")).toHaveText(/Overdue by/);
     await expect(page.locator("#item-task-task-b .task-deadline")).toHaveCount(0);
-    await expect(page.locator("#item-task-normal .manage-btn")).toHaveCSS("min-width", "44px");
+    // Labels stand out, but fit in the normal 18px line.
+    for (const label of await page.locator(".task-deadline").all())
+      expect((await label.boundingBox())!.height).toBeLessThanOrEqual(18);
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     const rails = await cards.evaluateAll(items => items.map(card => {
-      const style = getComputedStyle(card);
-      return [style.borderInlineStartWidth, style.borderInlineStartColor];
+      const style = getComputedStyle(card, "::before");
+      return [style.width, style.backgroundColor];
     }));
-    expect(rails.map(([width]) => width)).toEqual(["7px", "7px", "7px", "7px"]);
+    expect(rails.map(([width]) => width)).toEqual(["3px", "3px", "3px", "3px"]);
     const colors = rails.map(([, color]) => color);
     expect(new Set(colors).size).toBe(4);
     if (theme === "wow")
-      expect(colors).toEqual(["rgb(255, 255, 0)", "rgb(64, 191, 64)", "rgb(255, 26, 26)", "rgb(128, 128, 128)"]);
+      expect(colors).toEqual(["rgb(243, 218, 92)", "rgb(111, 209, 132)", "rgb(255, 125, 112)", "rgb(169, 176, 184)"]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 }

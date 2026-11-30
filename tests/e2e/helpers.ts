@@ -39,3 +39,21 @@ export async function records(page: Page, store: string) {
     request.onerror = () => reject(request.error);
   }), store);
 }
+
+const noteEditor = (page: Page) => page.getByRole("dialog", { name: "Edit note", exact: true });
+
+/** Open the note editor's More menu. */
+export async function openMore(page: Page) {
+  await noteEditor(page).getByRole("button", { name: "More", exact: true }).click();
+  return page.getByRole("dialog", { name: "More", exact: true });
+}
+
+export async function moreAction(page: Page, name: string) {
+  await (await openMore(page)).getByRole("button", { name, exact: true }).click();
+}
+
+export async function turnInto(page: Page, name: "Task" | "Project" | "Goal") {
+  await noteEditor(page).getByRole("button", { name: "Turn into…", exact: true }).click();
+  await page.getByRole("dialog", { name: "Turn this note into…", exact: true })
+    .getByRole("button", { name, exact: true }).click();
+}
