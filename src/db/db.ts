@@ -411,23 +411,6 @@ export async function putItem<K extends StoreName>(
   await txDone(tx);
 }
 
-export async function deleteItem<K extends StoreName>(
-  store: K,
-  id: string,
-): Promise<void> {
-  const db = await openDb();
-  const tx = db.transaction(store, "readwrite");
-  tx.objectStore(store).delete(id);
-  await txDone(tx);
-}
-
-export async function clearStore<K extends StoreName>(store: K): Promise<void> {
-  const db = await openDb();
-  const tx = db.transaction(store, "readwrite");
-  tx.objectStore(store).clear();
-  await txDone(tx);
-}
-
 /** Read only the declared rows, then write the changes and audit entries atomically. */
 export function mutateDatabase<
   R extends StoreName = never,

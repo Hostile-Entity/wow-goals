@@ -4,8 +4,6 @@
   /* Surfaces */
   --bg: #f5f7f6;
   --raised: #ffffff;
-  --panel: #ffffff;
-  --panel-alt: #f6f8f7;
   --card-bg: #ffffff;
   --card-fade: #ffffffa8;
   --card-shadow: none;
@@ -80,8 +78,6 @@
 
   --bg: #070c14;
   --raised: #0e1823;
-  --panel: #0e1823;
-  --panel-alt: #0b1625;
   --card-bg: linear-gradient(#0b1728f0, #070f1cf2);
   --card-fade: #081120b0;
   --card-shadow: 0 0 0 1px #02050a;
