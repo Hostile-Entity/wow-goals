@@ -7,14 +7,14 @@ test.beforeEach(async ({ request }) => {
   await request.post("/__test/reset");
 });
 
-test("Inbox review opens the next note after a first topic is saved, and stays if saving fails", async ({ page }) => {
-  await open(page, { notes: [note("older"), note("newer", { createdAt: "2026-10-02T12:00:00.000Z" })] });
+test("Sorting opens the next note after a first topic is saved, and stays if saving fails", async ({ page }) => {
+  await open(page, { notes: [note("second", { createdAt: "2026-10-02T12:00:00.000Z" }), note("first")] });
   await tab(page, "More").click();
-  await page.getByRole("button", { name: "Review inbox" }).click();
+  await page.getByRole("button", { name: "Sort notes" }).click();
   const editor = page.getByRole("dialog", { name: "Edit note" });
   const title = editor.getByRole("textbox", { name: "Title" });
-  await expect(title).toHaveValue("newer");
-  await title.fill("newer, edited");
+  await expect(title).toHaveValue("first");
+  await title.fill("first, edited");
   await editor.getByRole("button", { name: "Other", exact: true }).click();
   await expect(editor.getByRole("textbox", { name: "New topic" })).toBeFocused();
   await editor.getByRole("textbox", { name: "New topic" }).fill("Ideas");
@@ -32,16 +32,16 @@ test("Inbox review opens the next note after a first topic is saved, and stays i
   const save = editor.getByRole("button", { name: "Save", exact: true });
   await save.click();
   await expect(editor.getByRole("alert")).toContainText("Disk full");
-  await expect(title).toHaveValue("newer, edited");
+  await expect(title).toHaveValue("first, edited");
   expect(await records(page, "topics")).toEqual([]);
   await page.evaluate(() => (window as unknown as { restorePut(): void }).restorePut());
   await save.click();
-  await expect(title).toHaveValue("older");
-  expect(await find(page, "notes", "newer")).toMatchObject({ title: "newer, edited", status: "reference" });
+  await expect(title).toHaveValue("second");
+  expect(await find(page, "notes", "first")).toMatchObject({ title: "first, edited", status: "reference" });
   await editor.getByRole("button", { name: "Ideas" }).click();
   await save.click();
   await expect(editor).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Review inbox" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Sort notes" })).toHaveCount(0);
   expect(await records(page, "topics")).toHaveLength(1);
 });
 

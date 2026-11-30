@@ -116,18 +116,9 @@ test("fresh create flows, task completion, review and full reset", async ({
     .fill("Health");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("button", { name: "Review", exact: true }).click();
-  await page.getByPlaceholder("What changed this week?").fill("A useful week");
-  await page
-    .getByRole("button", { name: "Save Weekly Review", exact: true })
-    .click();
-  await expect(
-    page.getByRole("button", { name: "Edit", exact: true }),
-  ).toBeVisible();
-  await page.reload();
-  await tab(page, "More").click();
-  await expect(page.getByPlaceholder("What changed this week?")).toHaveValue(
-    "A useful week",
-  );
+  await expect(page.getByRole("region", { name: "Goals" })).toContainText("No next step");
+  await page.getByRole("button", { name: "Past weeks" }).click();
+  await expect(page.locator(".review-grid-value").filter({ hasText: /^1$/ })).toHaveCount(1);
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,

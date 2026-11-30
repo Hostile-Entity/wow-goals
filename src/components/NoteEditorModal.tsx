@@ -18,11 +18,13 @@ interface Props {
   onOpen(type: EntityType, id: string): void;
   onConverted(type: Exclude<EntityType, "note">, id: string, note: Note): void;
   onInboxResolved(id: string): void;
+  /** Set while sorting a few notes in a row. */
+  sorting?: { position: number; total: number; skip(): void };
   close(): void;
 }
 
 export function NoteEditorModal({
-  app, note, conversion, onOpen, onConverted, onInboxResolved, close,
+  app, note, conversion, onOpen, onConverted, onInboxResolved, sorting, close,
 }: Props) {
   const [revision, setRevision] = useState<string | undefined>(note.updatedAt);
   const [title, setTitle] = useState(note.title);
@@ -62,6 +64,8 @@ export function NoteEditorModal({
       sorted = note.status === "inbox" && saved?.status === "reference";
     }, () => {
       if (sorted) onInboxResolved(note.id);
+      // Without a topic, the note still needs sorting.
+      else if (sorting) sorting.skip();
       else close();
     });
   }
@@ -180,6 +184,20 @@ export function NoteEditorModal({
           </>
         }
       >
+        {sorting && (
+          <div className="sorting-row">
+            <span className="meta">Note {sorting.position} of {sorting.total}</span>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                if (!dirty || window.confirm("Discard your unsaved edits?")) sorting.skip();
+              }}
+            >
+              Skip
+            </button>
+          </div>
+        )}
         <ConversionNotice context={conversion} beforeAction={guard} />
         {triagedTo && (
           <section className="conversion-notice" aria-label="Conversion">

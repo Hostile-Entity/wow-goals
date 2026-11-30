@@ -27,7 +27,7 @@ test("the unmodified production worker caches the whole release and opens every 
   expect(cached.appVersion).toBe(version);
   for (const path of ["index.html", "manifest.webmanifest", "icons/icon-512.png", "sounds/iUiInterfaceButtonA.ogg"])
     expect(cached.paths).toContain(`/wow-goals/${path}`);
-  for (const chunk of ["NoteMarkdown", "ReviewTab", "GoalMetricChartsModal"])
+  for (const chunk of ["NoteMarkdown", "PastWeeks", "GoalMetricChartsModal"])
     expect(cached.paths.some((path) => path.startsWith(`/wow-goals/assets/${chunk}-`))).toBe(true);
   await page.getByRole("button", { name: "Open app settings" }).click();
   await expect(page.getByText(`Version v${version}`, { exact: true })).toBeVisible();
@@ -48,7 +48,8 @@ test("the unmodified production worker caches the whole release and opens every 
   await tab(page, "Projects").click();
   await expect(page.getByText("Website project", { exact: true })).toBeVisible();
   await tab(page, "More").click();
-  await expect(page.getByPlaceholder("What changed this week?")).toBeVisible();
+  await page.getByRole("button", { name: "Past weeks" }).click();
+  await expect(page.locator(".review-grid")).toBeVisible();
   await page.getByRole("button", { name: "Goals", exact: true }).click();
   await page.locator("#item-goal-goal-a").getByRole("button", { name: "Open", exact: true }).click();
   await page.getByRole("button", { name: "Chart history" }).click();

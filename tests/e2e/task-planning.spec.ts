@@ -44,6 +44,8 @@ test("planned tasks return on the custom day, and Undo after Done leaves nothing
   expect(await find(page, "tasks", "Working")).toEqual(before);
   expect(await records(page, "completions")).toEqual(completions);
   await tab(page, "More").click();
+  await page.getByRole("button", { name: "Past weeks" }).click();
+  await expect(page.locator(".review-grid")).toBeVisible();
   await expect(page.locator(".review-grid-value").filter({ hasText: /^1$/ })).toHaveCount(0);
 });
 

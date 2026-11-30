@@ -17,7 +17,7 @@ import { NoteComposer } from "./components/NoteComposer";
 import { UndoNotice } from "./components/UndoNotice";
 import { ProjectDetailModal } from "./components/ProjectDetailModal";
 import { GoalDetailModal } from "./components/GoalDetailModal";
-import { EntityType, Note } from "./types";
+import { EntityType, Note, Task } from "./types";
 import { LibraryTab } from "./features/LibraryTab";
 import { MoreTab } from "./features/MoreTab";
 import { NotesTab } from "./features/NotesTab";
@@ -38,6 +38,10 @@ type EditorTarget = {
   id?: string;
   detail?: boolean;
   returnToNote?: string;
+  /** The notes being sorted in a row. Kept here so any change to a note keeps the place. */
+  sorting?: string[];
+  /** Links a new task to the project or goal that needs it. */
+  initialTask?: Pick<Task, "projectId" | "goalId">;
 } | null;
 
 type ConversionResult = { type: Exclude<EntityType, "note">; id: string; noteId: string };
@@ -58,17 +62,29 @@ function App() {
   );
   const search = useSearch(app.state, screen);
   const isSearchMode = search.isOpen;
-  function editNote(id: string) {
-    setEditor({ mode: "edit", type: "note", id });
+  function editNote(id: string, sorting?: string[]) {
+    setEditor({ mode: "edit", type: "note", id, sorting });
   }
   function closeEditor() {
-    if (editor?.returnToNote) editNote(editor.returnToNote);
+    if (editor?.returnToNote) editNote(editor.returnToNote, editor.sorting);
     else setEditor(null);
   }
+  function startSorting() {
+    const sorting = app.notesToSort();
+    setLastConversion(null);
+    if (sorting.length) editNote(sorting[0], sorting);
+  }
   function advanceInbox(id: string) {
-    const next = app.nextInboxNote(id);
-    if (next) editNote(next.id);
+    const sorting = editor?.sorting;
+    const next = sorting
+      ? sorting.slice(sorting.indexOf(id) + 1).find(app.stillNeedsSorting)
+      : app.nextInboxNote(id)?.id;
+    if (next) editNote(next, sorting);
     else setEditor(null);
+  }
+  function skipNote(id: string) {
+    app.skipNote(id);
+    advanceInbox(id);
   }
   function handleConverted(type: ConversionResult["type"], id: string, note: Note) {
     setLastConversion({ type, id, noteId: note.id });
@@ -85,6 +101,7 @@ function App() {
       id: lastConversion.id,
       detail: lastConversion.type === "project" || lastConversion.type === "goal",
       returnToNote: editor?.type === "note" ? editor.id : undefined,
+      sorting: editor?.sorting,
     }),
     back: () => {
       setLastConversion(null);
@@ -438,6 +455,12 @@ function App() {
                 app={app}
                 ensureVisibleItemId={scrollTargetId}
                 onManage={(note) => editNote(note.id)}
+                onSort={startSorting}
+                onReview={() => {
+                  setLastConversion(null);
+                  app.setTab("more");
+                  app.setMoreTab("review");
+                }}
               />
             )}
 
@@ -463,13 +486,10 @@ function App() {
 
             {app.tab === "more" && (
               <MoreTab
-                activeNoteCount={app.activeNoteCount}
-                onReviewInbox={() => {
-                  const next = app.nextInboxNote();
-                  if (next) editNote(next.id);
-                }}
-                activeProjects={app.activeProjects}
-                nextProjectTasks={app.nextProjectTasks}
+                app={app}
+                onSort={startSorting}
+                onAddTask={(initialTask) =>
+                  setEditor({ mode: "create", type: "task", initialTask })}
                 onOpen={openEntity}
                 moreTab={app.moreTab}
                 setMoreTab={app.setMoreTab}
@@ -477,16 +497,11 @@ function App() {
                 showStatus={app.showStatus}
                 projects={app.state.projects}
                 tasks={app.state.tasks}
-                completions={app.state.completions}
-                reviews={app.state.reviews}
-                reviewReady={app.reviewReady}
-                logs={app.state.logs}
                 logicalDay={app.logicalDay}
                 dayStartHour={app.dayStartHour}
                 statusLabel={app.statusLabel}
                 onCreateGoal={() => setEditor({ mode: "create", type: "goal" })}
                 primaryMetric={app.primaryMetric}
-                weeklyReviewDrafts={app.weeklyReviewDrafts}
                 renderFilterControl={renderFilterControl}
                 onManageGoal={(goal) => openEntity("goal", goal.id)}
               />
@@ -529,6 +544,7 @@ function App() {
           logicalDay={app.logicalDay}
           logicalOffset={app.logicalOffset}
           dayStartHour={app.dayStartHour}
+          reviewDay={app.reviewDay}
           soundVolume={app.soundVolume}
           showStatus={app.showStatus}
           theme={app.theme}
@@ -544,6 +560,7 @@ function App() {
           resetLogicalDayToToday={app.resetLogicalDayToToday}
           setLogicalDay={app.setLogicalDay}
           setDayStartHour={app.setDayStartHour}
+          setReviewDay={app.setReviewDay}
           setSoundVolume={app.setSoundVolume}
           setShowStatus={app.setShowStatus}
           setTheme={app.setTheme}
@@ -582,6 +599,11 @@ function App() {
           onOpen={openEntity}
           onConverted={handleConverted}
           onInboxResolved={advanceInbox}
+          sorting={editor.sorting?.includes(selectedNote.id) ? {
+            position: editor.sorting.indexOf(selectedNote.id) + 1,
+            total: editor.sorting.length,
+            skip: () => skipNote(selectedNote.id),
+          } : undefined}
           close={closeEditor}
         />
       )}
@@ -594,6 +616,7 @@ function App() {
           mode={editor.mode}
           type={editor.type}
           entity={selectedTask ?? selectedProject ?? selectedGoal}
+          initialTask={editor.initialTask}
           goals={app.linkableGoals}
           projects={app.linkableProjects}
           onSaveTask={handleSaveTask}

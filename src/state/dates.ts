@@ -6,6 +6,7 @@ const noon = (day: string) => new Date(`${day}T12:00:00`);
 const format = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", options);
 const shortDay = format({ day: "numeric", month: "short" });
 const shortDayAndYear = format({ day: "numeric", month: "short", year: "numeric" });
+const weekdayAndDay = format({ weekday: "short", day: "numeric", month: "short" });
 const fullDay = format({ weekday: "long", day: "numeric", month: "long" });
 const dayAndTime = format({
   day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit",
@@ -23,6 +24,11 @@ export function formatDay(day: string, logicalDay: string): string {
 /** Such as "Sunday 29 November". */
 export function formatFullDay(day: string): string {
   return fullDay.format(noon(day)).replace(",", "");
+}
+
+/** Such as "Mon 30 Nov". */
+export function formatWeekday(day: string): string {
+  return weekdayAndDay.format(noon(day)).replace(",", "");
 }
 
 export function formatDateTime(iso: string): string {

@@ -14,7 +14,7 @@ test.beforeEach(async ({ request }) => {
   await request.post("/__test/reset");
 });
 
-test("Tasks reads no history, while Review, Complete Log and export keep it", async ({ page, context }) => {
+test("Tasks and Review read no history, while Past weeks, Complete Log and export keep it", async ({ page, context }) => {
   await page.clock.setFixedTime(new Date(NOW));
   await page.goto("icons/icon.svg");
   await page.evaluate(async ({ data, now, day, version }) => {
@@ -65,12 +65,13 @@ test("Tasks reads no history, while Review, Complete Log and export keep it", as
   await page.goto("./");
   await tab(page, "Tasks").click();
   await expect(page.getByRole("heading", { name: /^Now/ })).toBeVisible();
-  expect(await reads()).not.toContain("all:logs");
-  expect(await reads()).not.toContain("all:completions");
-  expect(await reads()).not.toContain("all:reviews");
+  await tab(page, "More").click();
+  await expect(page.getByRole("heading", { name: "Weekly Review" })).toBeVisible();
+  for (const store of ["logs", "completions", "reviews"])
+    expect(await reads()).not.toContain(`all:${store}`);
   expect(await reads()).toContain("all:tasks");
 
-  await tab(page, "More").click();
+  await page.getByRole("button", { name: "Past weeks" }).click();
   await expect(page.locator(".review-grid").getByText("Deleted project", { exact: false })).toBeVisible();
   await expect(page.locator(".review-grid-value").filter({ hasText: /^1$/ })).toHaveCount(1);
   await expect(page.locator(".review-grid-value").filter({ hasText: /^2$/ })).toHaveCount(1);
@@ -113,7 +114,8 @@ test("resuming Tasks reconciles missed writes and the new logical day", async ({
 test("import and reset reconcile all data in another tab", async ({ page, context }) => {
   await page.goto("./");
   await tab(page, "More").click();
-  await expect(page.getByPlaceholder("What changed this week?")).toBeVisible();
+  await page.getByRole("button", { name: "Past weeks" }).click();
+  await expect(page.locator(".review-grid")).toBeVisible();
   const writer = await context.newPage();
   await writer.goto("./");
   await openSettings(writer);
@@ -128,12 +130,12 @@ test("import and reset reconcile all data in another tab", async ({ page, contex
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify({ app: "wow-goals", schemaVersion: 1, data: fixture })),
   });
-  await expect(page.getByText(/1 untriaged notes/)).toBeVisible();
+  await expect(page.getByText("1 note to sort", { exact: true })).toBeVisible();
   writer.off("dialog", confirmRestore);
 
   await expect(page.locator(".review-grid").getByText("Website project TODOs", { exact: true })).toBeVisible();
   writer.once("dialog", (dialog) => dialog.accept());
   await writer.getByRole("button", { name: "Delete all data", exact: true }).click();
-  await expect(page.getByText(/0 untriaged notes/)).toBeVisible();
+  await expect(page.getByText("1 note to sort", { exact: true })).toHaveCount(0);
   await expect(page.locator(".review-grid").getByText("Website project TODOs", { exact: true })).not.toBeVisible();
 });

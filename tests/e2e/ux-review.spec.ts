@@ -21,9 +21,9 @@ test("capture, process and pause an inbox of about 100 notes without losing mixe
   await page.getByRole("textbox", { name: "Add a note..." }).fill("Mixed notes\nCall the vendor\nSave the link");
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.getByText("Mixed notes", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Review inbox" })).toHaveCount(0);
-  await tab(page, "More").click();
-  await page.getByRole("button", { name: "Review inbox" }).click();
+  // Outside of sorting, the next note is the newest one.
+  await page.locator(".note-card").filter({ hasText: "Mixed notes" })
+    .getByRole("button", { name: "Edit", exact: true }).click();
 
   const note = page.getByRole("dialog", { name: "Edit note" });
   const title = note.getByRole("textbox", { name: "Title" });
@@ -65,13 +65,13 @@ test("a stale disposition stays on the note and the final successful disposition
   await seedDatabase(page);
   await page.goto("./");
   await tab(page, "More").click();
-  const review = page.getByRole("button", { name: "Review inbox" });
+  const review = page.getByRole("button", { name: "Sort notes" });
   await review.click();
   const note = page.getByRole("dialog", { name: "Edit note" });
   const other = await context.newPage();
   await other.goto("./");
   await tab(other, "More").click();
-  await other.getByRole("button", { name: "Review inbox" }).click();
+  await other.getByRole("button", { name: "Sort notes" }).click();
   const otherNote = other.getByRole("dialog", { name: "Edit note" });
   await otherNote.getByRole("textbox", { name: "Title" }).fill("Revised elsewhere");
   await otherNote.getByRole("button", { name: "Save", exact: true }).click();
@@ -88,28 +88,26 @@ test("a stale disposition stays on the note and the final successful disposition
   await expect(page.getByRole("heading", { name: "Weekly Review" })).toBeVisible();
 });
 
-test("weekly review and Projects show one linked task, advance after completion and ignore local checklists", async ({ page }) => {
+test("Projects show one linked task, advance after completion and ignore local checklists", async ({ page }) => {
   const data = legacyFixture();
   data.projects.push({ ...data.projects[0], id: "local", title: "Only a checklist" });
+  const card = (id: string) => page.locator(`#item-project-${id}`);
   data.tasks.push({ ...data.tasks[1], id: "next", title: "Second linked task", projectId: "project-a" });
   await page.clock.setFixedTime(new Date("2026-11-18T12:00:00Z"));
   await seedDatabase(page, data);
   await page.goto("./");
-  await tab(page, "More").click();
-  const website = page.locator(".review-project-row").filter({ hasText: "Website project" });
+  await tab(page, "Projects").click();
+  const website = card("project-a");
   await expect(website.getByRole("button", { name: "Second linked task" })).toHaveCount(0);
-  await expect(page.locator(".review-project-row").filter({ hasText: "Only a checklist" }))
-    .toContainText("No open task");
+  await expect(card("local")).toContainText("No open task");
   await website.getByRole("button", { name: "Overdue task" }).click();
   const editor = page.getByRole("dialog", { name: "Edit task" });
   await editor.getByRole("button", { name: "Done", exact: true }).click();
   await expect(website.getByRole("button", { name: "Second linked task" })).toBeVisible();
-  await tab(page, "Projects").click();
-  const card = page.locator("#item-project-project-a");
-  await card.getByRole("button", { name: "Second linked task" }).click();
+  await website.getByRole("button", { name: "Second linked task" }).click();
   await moreAction(page, "Archive");
   await editor.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(card).toContainText("No open task");
+  await expect(website).toContainText("No open task");
 });
 
 for (const theme of ["light", "wow"]) {

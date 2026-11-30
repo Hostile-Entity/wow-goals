@@ -1,24 +1,22 @@
-import { lazy, ReactNode, Suspense, useMemo } from "react";
+import { ReactNode, useMemo } from "react";
 import {
   AppData,
   FilterKey,
   MoreTab as MoreTabId,
   getStatusBucket,
 } from "../state/useAppData";
-import { EntityType, Goal } from "../types";
+import { EntityType, Goal, Task } from "../types";
 import { isOpen } from "../state/lifecycle";
 import { Icon } from "../components/Icon";
 import { ItemCard } from "../components/ItemCard";
 import { ItemTimestamp } from "../components/ItemTimestamp";
 import { Screen } from "../components/Screen";
-
-const ReviewTab = lazy(() => import("./ReviewTab").then(({ ReviewTab }) => ({ default: ReviewTab })));
+import { ReviewTab } from "./ReviewTab";
 
 interface MoreTabProps {
-  activeNoteCount: AppData["activeNoteCount"];
-  onReviewInbox(): void;
-  activeProjects: AppData["activeProjects"];
-  nextProjectTasks: AppData["nextProjectTasks"];
+  app: AppData;
+  onSort(): void;
+  onAddTask(link: Pick<Task, "projectId" | "goalId">): void;
   onOpen(type: EntityType, id: string): void;
   moreTab: MoreTabId;
   setMoreTab(tab: MoreTabId): void;
@@ -26,25 +24,19 @@ interface MoreTabProps {
   showStatus: boolean;
   projects: AppData["state"]["projects"];
   tasks: AppData["state"]["tasks"];
-  completions: AppData["state"]["completions"];
-  reviews: AppData["state"]["reviews"];
-  reviewReady: boolean;
-  logs: AppData["state"]["logs"];
   logicalDay: AppData["logicalDay"];
   dayStartHour: AppData["dayStartHour"];
   statusLabel: AppData["statusLabel"];
   onCreateGoal(): void;
   primaryMetric: AppData["primaryMetric"];
-  weeklyReviewDrafts: AppData["weeklyReviewDrafts"];
   renderFilterControl(key: FilterKey): ReactNode;
   onManageGoal(goal: Goal): void;
 }
 
 export function MoreTab({
-  activeNoteCount,
-  onReviewInbox,
-  activeProjects,
-  nextProjectTasks,
+  app,
+  onSort,
+  onAddTask,
   onOpen,
   moreTab,
   setMoreTab,
@@ -52,16 +44,11 @@ export function MoreTab({
   showStatus,
   projects,
   tasks,
-  completions,
-  reviews,
-  reviewReady,
-  logs,
   logicalDay,
   dayStartHour,
   statusLabel,
   onCreateGoal,
   primaryMetric,
-  weeklyReviewDrafts,
   renderFilterControl,
   onManageGoal,
 }: MoreTabProps) {
@@ -171,25 +158,7 @@ export function MoreTab({
       {moreTab === "review" && (
         <>
           <h3>Weekly Review</h3>
-          <Suspense fallback={<p className="meta" role="status">Loading review…</p>}>
-            {reviewReady ? (
-              <ReviewTab
-                activeNoteCount={activeNoteCount}
-                onReviewInbox={onReviewInbox}
-                activeProjects={activeProjects}
-                nextProjectTasks={nextProjectTasks}
-                tasks={tasks}
-                onOpen={onOpen}
-                logicalDay={logicalDay}
-                dayStartHour={dayStartHour}
-                projects={projects}
-                completions={completions}
-                reviews={reviews}
-                logs={logs}
-                weeklyReviewDrafts={weeklyReviewDrafts}
-              />
-            ) : <p className="meta" role="status">Loading review history…</p>}
-          </Suspense>
+          <ReviewTab app={app} onSort={onSort} onAddTask={onAddTask} onOpen={onOpen} />
         </>
       )}
     </Screen>

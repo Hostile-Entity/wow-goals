@@ -29,7 +29,6 @@ import {
   Project,
   Task,
   TopicColor,
-  WeeklyReview,
 } from "../types";
 import {
   base,
@@ -84,9 +83,14 @@ import { useOpenNotes } from "./useOpenNotes";
 import { useDeviceUI } from "./useDeviceUI";
 import { usePwa } from "./usePwa";
 import { applyTheme } from "./theme";
-import { useWeeklyReviewDrafts } from "./useWeeklyReviewDrafts";
 import { useLiveSnapshot } from "./useLiveSnapshot";
-import { ReviewFields, WeeklyReviewConflict, weeklyReviewCommand } from "./weeklyReview";
+import { formatWeekday } from "./dates";
+import {
+  needsSorting, notesToSort, readSkippedNotes, saveSkippedNotes, skipNote,
+} from "./noteSorting";
+import {
+  applyLateTaskChoice, DEFAULT_REVIEW_DAY, LateTaskChoice, nextMonday, reviewReminderDue,
+} from "./review";
 
 export { getStatusBucket };
 export type { FilterKey, StatusFilter };
@@ -164,6 +168,7 @@ export function useAppData(wantsLogs = false) {
   const [busy, setBusy] = useState(0);
   const [tab, setTab] = useState<Tab>("notes");
   const [moreTab, setMoreTab] = useState<MoreTab>("review");
+  const [showPastWeeks, setShowPastWeeks] = useState(false);
   const [wantsChartHistory, setWantsChartHistory] = useState(false);
   const [filters, setFilters] = useState(savedFilters);
   const [viewOverride, setViewOverride] = useState<{ key: FilterKey; filter: StatusFilter } | null>(null);
@@ -179,7 +184,7 @@ export function useAppData(wantsLogs = false) {
   const {
     data: state, stateRef, loaded, error, setError, reloadAll, run, applyCommitted,
     notifyReplacement, logsReady, reviewReady,
-  } = useLiveSnapshot(wantsLogs || wantsChartHistory, tab === "more" && moreTab === "review", setNow);
+  } = useLiveSnapshot(wantsLogs || wantsChartHistory, showPastWeeks && tab === "more" && moreTab === "review", setNow);
   const topicById = useMemo(
     () => new Map(state.topics.map((topic) => [topic.id, topic])),
     [state.topics],
@@ -210,7 +215,6 @@ export function useAppData(wantsLogs = false) {
     noteComposerRef,
   );
   const pwa = usePwa();
-  const weeklyReviewDrafts = useWeeklyReviewDrafts(saveWeeklyReview);
 
   useLayoutEffect(() => {
     // Do not overwrite the boot theme with default settings while data loads.
@@ -246,13 +250,11 @@ export function useAppData(wantsLogs = false) {
         return changes;
       });
     } catch (error) {
-      if (!(error instanceof WeeklyReviewConflict)) {
-        setError(
-          error instanceof Error
-            ? error.message
-            : "Nothing was saved. Please try again.",
-        );
-      }
+      setError(
+        error instanceof Error
+          ? error.message
+          : "Nothing was saved. Please try again.",
+      );
       throw error;
     } finally {
       setBusy((value) => value - 1);
@@ -499,6 +501,23 @@ export function useAppData(wantsLogs = false) {
       ),
     );
   }
+  async function resolveLateTask(id: string, choice: LateTaskChoice, revision: string) {
+    let undo: UndoAction | null = null;
+    await mutate({ read: [{ store: "tasks", key: id }], write: ["tasks", "logs"] }, (records) => {
+      const { title } = findEntity(records, "task", id);
+      assertRevision(findEntity(records, "task", id), revision);
+      const changes = updateCommand(
+        records, "task", id, (task: Task) => applyLateTaskChoice(task, choice, logicalDay), logicalDay,
+      );
+      undo = captureUndo(
+        choice === "archive" ? `Archived “${title}”.`
+          : `Moved “${title}” to ${choice === "someday" ? "Someday" : formatWeekday(nextMonday(logicalDay))}.`,
+        records, changes,
+      );
+      return changes;
+    });
+    setUndoAction(undo);
+  }
   async function setStatus(type: EntityType, id: string, status: ItemStatus, revision?: string) {
     if (
       (type === "project" && status === "done") ||
@@ -580,21 +599,6 @@ export function useAppData(wantsLogs = false) {
         description: `${row.description}${row.description && !row.description.endsWith("\n") ? "\n" : ""}[ ] ${text.trim()}`,
       };
     });
-  }
-  async function saveWeeklyReview(
-    weekKey: string,
-    fields: ReviewFields,
-    baseline: WeeklyReview | undefined,
-  ) {
-    try {
-      await mutate({
-        read: [{ store: "reviews", index: "by-week", key: weekKey }],
-        write: ["reviews", "logs"],
-      }, (records) => weeklyReviewCommand(records, weekKey, fields, baseline));
-    } catch (error) {
-      if (error instanceof WeeklyReviewConflict) await reloadAll();
-      throw error;
-    }
   }
   async function setSettings(patch: Partial<AppSettings>) {
     await mutate({ read: [{ store: "settings", key: "settings" }], write: ["settings"] }, (records) => [
@@ -694,7 +698,6 @@ export function useAppData(wantsLogs = false) {
     }
     return counts;
   }, [state.notes]);
-  const activeProjects = useMemo(() => sortItems(state.projects, "active"), [state.projects]);
   const primaryMetric = (goal: Goal) =>
     goal.metrics.find((metric) => metric.id === goal.primaryMetricId) ??
     goal.metrics[0];
@@ -746,10 +749,16 @@ export function useAppData(wantsLogs = false) {
       setFilters((current) => ({ ...current, [key]: value }));
     },
     revealFilter: (key: FilterKey) => setViewOverride({ key, filter: "all" }),
-    nextInboxNote: (excludedId?: string) =>
-      sortNotes(stateRef.current.notes.filter((note) => note.status === "inbox")).find(
-        (note) => note.id !== excludedId && !note.triagedTo,
-      ),
+    showPastWeeks,
+    setShowPastWeeks,
+    nextInboxNote: (excludedId: string) =>
+      sortNotes(stateRef.current.notes.filter(needsSorting)).find((note) => note.id !== excludedId),
+    /** The next few notes to sort, and whether one of them still needs sorting. */
+    notesToSort: () => notesToSort(stateRef.current.notes, readSkippedNotes()),
+    stillNeedsSorting: (id: string) =>
+      stateRef.current.notes.some((note) => note.id === id && needsSorting(note)),
+    skipNote: (id: string) =>
+      saveSkippedNotes(skipNote(stateRef.current.notes, readSkippedNotes(), id)),
     openFilterMenu,
     setOpenFilterMenu,
     showSettingsPopup,
@@ -811,9 +820,7 @@ export function useAppData(wantsLogs = false) {
     ),
     linkableGoals: state.goals.filter(isOpen),
     linkableProjects: state.projects.filter(isOpen),
-    activeNoteCount: state.notes.filter((note) => note.status === "inbox" && !note.triagedTo)
-      .length,
-    activeProjects,
+    activeNoteCount: state.notes.filter(needsSorting).length,
     nextProjectTasks,
     primaryMetric,
     statusLabel: (row: Pick<BaseEntity, "status">) => statusLabel(row.status),
@@ -842,7 +849,7 @@ export function useAppData(wantsLogs = false) {
     toggleProjectTodo,
     editProjectTodo,
     addProjectTodo,
-    weeklyReviewDrafts,
+    resolveLateTask,
     exportData,
     importData,
     exportSafetySnapshot,
@@ -853,6 +860,10 @@ export function useAppData(wantsLogs = false) {
     resetLogicalDayToToday: () => setSettings({ dayOffset: 0 }),
     setDayStartHour: (hour: number) => setSettings({ dayStartHour: hour }),
     setSoundVolume: (volume: number) => setSettings({ soundVolume: volume }),
+    reviewDay: settings.reviewDay ?? DEFAULT_REVIEW_DAY,
+    reviewDue: reviewReminderDue(settings, logicalDay),
+    setReviewDay: (day: number) => setSettings({ reviewDay: day }),
+    finishReview: () => setSettings({ reviewHandledOn: logicalDay }),
     setShowStatus: (value: boolean) => setSettings({ showStatus: value }),
     setTheme: (value: "light" | "wow") => setSettings({ theme: value }),
     backupDue:

@@ -52,11 +52,12 @@ export function undoActionCommand(
     throw new Error("This was changed afterwards, so Undo was stopped to keep the newer changes.");
 
   const changes: Change<UndoStore | CreatedStore | "logs">[] = [];
+  const completed = action.created.some(({ store }) => store === "completions");
   const restored = new Set(action.updates.map(({ after }) => after.id));
   for (const { store, before } of action.updates) {
     changes.push({ store, row: before } as Change<UndoStore>);
     changes.push(event(
-      store === "tasks" ? "undo-complete" : "undo",
+      completed ? "undo-complete" : "undo",
       store === "tasks" ? "task" : "note",
       before.id,
       { occurredDay: day },

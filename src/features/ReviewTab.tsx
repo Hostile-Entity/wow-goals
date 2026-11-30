@@ -1,389 +1,225 @@
-import {
-  Fragment,
-  TouchEvent,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import {
-  addDays,
-  formatWeekLabel,
-  getWeekDays,
-  startOfWeek,
-  toDayString,
-  toWeekKey,
-} from "../db";
-import {
-  DailyCompletion,
-  EntityType,
-  EventLog,
-  Project,
-  Task,
-  WeeklyReview,
-} from "../types";
-import { historicalProjects, projectProgressByDay } from "../state/history";
-import { isOpen } from "../state/lifecycle";
-import { WeeklyReviewDrafts } from "../state/useWeeklyReviewDrafts";
-import { ReviewFields, reviewFields } from "../state/weeklyReview";
-import { ProjectNextTask } from "../components/ProjectNextTask";
+import { lazy, ReactNode, Suspense, useMemo, useState } from "react";
+import { AppData, formatDueLabel } from "../state/useAppData";
+import { EntityType, Task } from "../types";
+import { formatWeekday } from "../state/dates";
+import { LateTaskChoice, lateTaskChoices, nextMonday, reviewItems } from "../state/review";
+import { Icon } from "../components/Icon";
+import { LinkRow } from "../components/LinkRow";
+import { TaskDeadline } from "../components/TaskDeadline";
+import { useAction } from "../components/useAction";
 
-interface ReviewTabProps {
-  activeNoteCount: number;
-  onReviewInbox(): void;
-  activeProjects: Project[];
-  nextProjectTasks: ReadonlyMap<string, Task>;
-  tasks: Task[];
+const PastWeeks = lazy(() => import("./PastWeeks").then(({ PastWeeks }) => ({ default: PastWeeks })));
+
+/** Long sections start short, so the review stays quick. */
+function Section<T>({ title, items, children }: {
+  title: string;
+  items: T[];
+  children(item: T): ReactNode;
+}) {
+  const [all, setAll] = useState(false);
+  if (!items.length) return null;
+  const shown = all ? items : items.slice(0, 5);
+  return (
+    <section className="review-section" aria-label={title}>
+      <h3>{title} <span>{items.length}</span></h3>
+      {shown.map(children)}
+      {shown.length < items.length && (
+        <button type="button" onClick={() => setAll(true)}>Show all {items.length}</button>
+      )}
+    </section>
+  );
+}
+
+function Row({ id, title, onOpen, leading, actions, children }: {
+  id: string;
+  title: string;
+  onOpen(): void;
+  leading?: ReactNode;
+  actions?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="card review-row" data-item={id}>
+      {leading}
+      <div className="review-row-text">
+        <button type="button" className="browse-link title" onClick={onOpen}>{title}</button>
+        {children}
+      </div>
+      {actions && <div className="actions">{actions}</div>}
+    </div>
+  );
+}
+
+/** Everything here comes from current data, so there is nothing to fill in. */
+export function ReviewTab({ app, onSort, onAddTask, onOpen }: {
+  app: AppData;
+  onSort(): void;
+  onAddTask(link: Pick<Task, "projectId" | "goalId">): void;
   onOpen(type: EntityType, id: string): void;
-  logicalDay: string;
-  dayStartHour: number;
-  projects: Project[];
-  completions: DailyCompletion[];
-  reviews: WeeklyReview[];
-  logs: EventLog[];
-  weeklyReviewDrafts: WeeklyReviewDrafts;
-}
-
-function buildTrackedStartDay(
-  logicalDay: string,
-  completions: DailyCompletion[],
-  reviews: WeeklyReview[],
-  logs: EventLog[],
-  projects: Project[],
-): string {
-  const dayCandidates = [logicalDay];
-
-  for (const completion of completions) {
-    dayCandidates.push(toDayString(completion.completedAt));
-    if (completion.date) dayCandidates.push(completion.date);
-  }
-  for (const review of reviews) {
-    dayCandidates.push(toDayString(review.createdAt));
-  }
-  for (const log of logs) {
-    dayCandidates.push(toDayString(log.at));
-  }
-  for (const project of projects) {
-    dayCandidates.push(toDayString(project.createdAt));
-  }
-
-  return dayCandidates.sort((a, b) => a.localeCompare(b))[0] ?? logicalDay;
-}
-
-export function ReviewTab({
-  activeNoteCount,
-  onReviewInbox,
-  activeProjects,
-  nextProjectTasks,
-  tasks,
-  onOpen,
-  logicalDay,
-  dayStartHour,
-  projects,
-  completions,
-  reviews,
-  logs,
-  weeklyReviewDrafts,
-}: ReviewTabProps) {
-  const trackedStartDay = useMemo(
-    () =>
-      buildTrackedStartDay(
-        logicalDay,
-        completions,
-        reviews,
-        logs,
-        projects,
-      ),
-    [logicalDay, completions, reviews, logs, projects],
+}) {
+  const { logicalDay, taskGroups, activeNoteCount } = app;
+  const { projects, goals } = app.state;
+  const action = useAction();
+  const items = useMemo(
+    () => reviewItems({ groups: taskGroups, projects, goals }, logicalDay),
+    [taskGroups, projects, goals, logicalDay],
   );
-  const firstWeekStart = startOfWeek(trackedStartDay);
-  const currentWeekKey = toWeekKey(logicalDay);
-  const currentWeekStart = startOfWeek(logicalDay);
-
-  const weekKeys = useMemo(() => {
-    const weeks: string[] = [];
-    let cursor = firstWeekStart;
-    while (cursor.localeCompare(currentWeekStart) <= 0) {
-      weeks.push(toWeekKey(cursor));
-      cursor = addDays(cursor, 7);
-    }
-    return weeks;
-  }, [firstWeekStart, currentWeekStart]);
-
-  const [selectedWeek, setSelectedWeek] = useState(currentWeekKey);
-  const touchStartX = useRef<number | null>(null);
-
-  useEffect(() => {
-    if (!weekKeys.includes(selectedWeek)) {
-      setSelectedWeek(currentWeekKey);
-    }
-  }, [weekKeys, selectedWeek, currentWeekKey]);
-
-  const selectedReview = useMemo(
-    () => reviews.find((review) => review.weekKey === selectedWeek),
-    [reviews, selectedWeek],
-  );
-
-  const draft = weeklyReviewDrafts.drafts[selectedWeek];
-  const { goalsChecked, inboxCleared, tasksPrioritized, weekPlanned, note } =
-    draft?.changes?.fields ?? reviewFields(selectedReview);
-  const isLocked = Boolean(selectedReview && !draft);
-  const isSaving = Boolean(draft?.saving);
-  const saveError = draft?.error;
-
-  function updateDraft(patch: Partial<ReviewFields>) {
-    weeklyReviewDrafts.update(selectedWeek, selectedReview, patch);
-  }
-
-  const weekDays = useMemo(() => getWeekDays(selectedWeek), [selectedWeek]);
-  const dayLabels = weekDays.map((day) => Number(day.slice(8, 10)).toString());
-  const selectedWeekIndex = Math.max(0, weekKeys.indexOf(selectedWeek));
-
-  const taskCounts = useMemo(() => {
-    const entries = weekDays.map((day) => [day, 0] as const);
-    const counts = new Map<string, number>(entries);
-    for (const completion of completions) {
-      const day = completion.date;
-      if (!counts.has(day)) continue;
-      counts.set(day, (counts.get(day) ?? 0) + 1);
-    }
-    return counts;
-  }, [completions, weekDays, dayStartHour]);
-
-  const projectProgress = useMemo(
-    () => projectProgressByDay(logs, dayStartHour),
-    [logs, dayStartHour],
-  );
-  const trackedProjects = useMemo(
-    () =>
-      historicalProjects(
-        projects,
-        new Set([
-          ...projects
-            .filter((project) => toDayString(project.createdAt) <= weekDays[6])
-            .map((project) => project.id),
-          ...[...projectProgress]
-            .filter(([, days]) => weekDays.some((day) => days.has(day)))
-            .map(([id]) => id),
-        ]),
-        logs,
-      ),
-    [projects, projectProgress, weekDays, logs],
-  );
-
-  const projectTodoDoneMap = useMemo(() => {
-    const map = new Map<string, Map<string, number>>();
-    for (const project of trackedProjects) {
-      map.set(project.id, new Map(weekDays.map((day) => [day, 0] as const)));
-    }
-    for (const [id, counts] of projectProgress)
-      for (const [day, count] of counts)
-        if (weekDays.includes(day)) map.get(id)?.set(day, count);
-    return map;
-  }, [trackedProjects, projectProgress, weekDays]);
-
-  function goToPrevWeek(): void {
-    if (selectedWeekIndex <= 0) return;
-    setSelectedWeek(weekKeys[selectedWeekIndex - 1]);
-  }
-
-  function goToNextWeek(): void {
-    if (selectedWeekIndex >= weekKeys.length - 1) return;
-    setSelectedWeek(weekKeys[selectedWeekIndex + 1]);
-  }
-
-  function handleTouchStart(e: TouchEvent<HTMLElement>): void {
-    touchStartX.current = e.changedTouches[0]?.clientX ?? null;
-  }
-
-  function handleTouchEnd(e: TouchEvent<HTMLElement>): void {
-    const startX = touchStartX.current;
-    const endX = e.changedTouches[0]?.clientX;
-    touchStartX.current = null;
-    if (startX === null || typeof endX !== "number") return;
-    const delta = endX - startX;
-    if (delta <= -40) goToNextWeek();
-    if (delta >= 40) goToPrevWeek();
-  }
-
-  function handleSaveOrEdit(): void {
-    if (isLocked) {
-      weeklyReviewDrafts.begin(selectedWeek);
-      return;
-    }
-    void weeklyReviewDrafts.save(selectedWeek, selectedReview);
-  }
+  const choiceLabels: Record<LateTaskChoice, string> = {
+    monday: formatWeekday(nextMonday(logicalDay)),
+    someday: "Someday",
+    archive: "Archive",
+  };
+  const clear = !activeNoteCount && !items.late.length && !items.projects.length &&
+    items.goals.every(({ step }) => step);
 
   return (
-    <section
-      className="review-wrap"
-      onTouchStart={handleTouchStart}
-      onTouchEnd={handleTouchEnd}
-    >
-      <section className="review-overview" aria-label="Review overview">
-        <p className="meta">
-          {
-            tasks.filter(
-              (task) =>
-                isOpen(task) && task.deadline && task.deadline < logicalDay,
-            ).length
-          }{" "}
-           overdue tasks · {activeNoteCount} untriaged notes
-        </p>
-        {activeNoteCount > 0 && (
-          <button onClick={onReviewInbox}>Review inbox</button>
-        )}
-      </section>
-      <section className="card">
-        <h3>Active projects</h3>
-        <div className="cards">
-          {!activeProjects.length && <p className="meta">No active projects.</p>}
-          {activeProjects.map((project) => (
-            <div className="review-project-row" key={project.id}>
-              <button className="browse-link title" onClick={() => onOpen("project", project.id)}>
-                {project.title}
-              </button>
-              <ProjectNextTask task={nextProjectTasks.get(project.id)} onOpen={(id) => onOpen("task", id)} />
-            </div>
-          ))}
-        </div>
-      </section>
-      <div className="review-week-header">
-        <button
-          type="button"
-          onClick={goToPrevWeek}
-          disabled={selectedWeekIndex <= 0}
-        >
-          Prev
-        </button>
-        <h3>{formatWeekLabel(selectedWeek)}</h3>
-        <button
-          type="button"
-          onClick={goToNextWeek}
-          disabled={selectedWeekIndex >= weekKeys.length - 1}
-        >
-          Next
-        </button>
-      </div>
-      {saveError && (
-        <p className="action-error" role="alert">
-          {saveError}
-        </p>
+    <div className="review-wrap">
+      {action.error && <p className="action-error" role="alert">{action.error}</p>}
+      {clear && <p className="meta">Nothing needs attention.</p>}
+
+      {activeNoteCount > 0 && (
+        <section className="card review-row" aria-label="Inbox">
+          <p className="review-row-text">
+            {activeNoteCount} note{activeNoteCount === 1 ? "" : "s"} to sort
+          </p>
+          <button type="button" onClick={onSort}>Sort notes</button>
+        </section>
       )}
-      <p className="meta">
-        Completion days are saved when recorded; changing your day boundary does
-        not rewrite history. Project counts show net TODO changes, including
-        unchecks.
-      </p>
 
-      <div
-        className={`checklist review-checklist ${isLocked ? "is-locked" : ""}`}
-      >
-        <label>
-          <input
-            type="checkbox"
-            checked={goalsChecked}
-            disabled={isLocked || isSaving}
-            onChange={(e) => updateDraft({ goalsChecked: e.currentTarget.checked })}
-          />{" "}
-          Goals reviewed
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={inboxCleared}
-            disabled={isLocked || isSaving}
-            onChange={(e) => updateDraft({ inboxCleared: e.currentTarget.checked })}
-          />{" "}
-          Notes cleaned
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={tasksPrioritized}
-            disabled={isLocked || isSaving}
-            onChange={(e) => updateDraft({ tasksPrioritized: e.currentTarget.checked })}
-          />
-          Tasks prioritized
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={weekPlanned}
-            disabled={isLocked || isSaving}
-            onChange={(e) => updateDraft({ weekPlanned: e.currentTarget.checked })}
-          />{" "}
-          Week planned
-        </label>
-        <textarea
-          value={note}
-          disabled={isLocked || isSaving}
-          onChange={(e) => updateDraft({ note: e.currentTarget.value })}
-          placeholder="What changed this week?"
-        />
-        <button type="button" className={isLocked ? "" : "button-primary"} onClick={handleSaveOrEdit} disabled={isSaving || draft?.conflict}>
-          {isSaving ? "Saving..." : isLocked ? "Edit" : "Save Weekly Review"}
-        </button>
-        {draft?.conflict && (
-          <button
-            type="button"
-            onClick={() => {
-              if (window.confirm("Discard your unsaved changes for this week?"))
-                weeklyReviewDrafts.discard(selectedWeek);
-            }}
+      <Section title="Goals" items={items.goals}>
+        {({ goal, step }) => {
+          const metric = app.primaryMetric(goal);
+          return (
+            <Row
+              key={goal.id}
+              id={goal.id}
+              title={goal.title}
+              onOpen={() => onOpen("goal", goal.id)}
+              actions={!step && (
+                <button type="button" onClick={() => onAddTask({ goalId: goal.id })}>Add task</button>
+              )}
+            >
+              <p className="meta">{metric.name}: {metric.current}/{metric.target}</p>
+              {step ? <p className="meta">Next: {step}</p>
+                : <p className="meta review-missing">No next step</p>}
+            </Row>
+          );
+        }}
+      </Section>
+
+      <Section title="Projects to check" items={items.projects}>
+        {({ project, overdue, stuck }) => (
+          <Row
+            key={project.id}
+            id={project.id}
+            title={project.title}
+            onOpen={() => onOpen("project", project.id)}
+            actions={stuck && (
+              <button type="button" onClick={() => onAddTask({ projectId: project.id })}>Add task</button>
+            )}
           >
-            Discard draft
-          </button>
+            <p className="meta review-missing">
+              {[
+                overdue && project.deadline && formatDueLabel(project.deadline, logicalDay),
+                stuck && "No next step",
+              ].filter(Boolean).join(" · ")}
+            </p>
+          </Row>
+        )}
+      </Section>
+
+      <Section title="Late tasks" items={items.late}>
+        {(task) => {
+          const choices = lateTaskChoices(task, logicalDay);
+          return (
+            <Row
+              key={task.id}
+              id={task.id}
+              title={task.title}
+              onOpen={() => onOpen("task", task.id)}
+              leading={
+                <button
+                  className="complete-task-btn"
+                  aria-label={`Complete ${task.title}`}
+                  disabled={action.pending}
+                  onClick={() => void action.run(() => app.completeTask(task.id))}
+                >
+                  <span><Icon name="check" /></span>
+                </button>
+              }
+              actions={<>
+                {!choices.includes("monday") && (
+                  <button type="button" onClick={() => onOpen("task", task.id)}>Change date</button>
+                )}
+                {choices.map((choice) => (
+                  <button
+                    key={choice}
+                    type="button"
+                    disabled={action.pending}
+                    onClick={() => void action.run(
+                      () => app.resolveLateTask(task.id, choice, task.updatedAt),
+                    )}
+                  >
+                    {choiceLabels[choice]}
+                  </button>
+                ))}
+              </>}
+            >
+              <p className="meta">
+                {task.deadline && <><TaskDeadline day={task.deadline} logicalDay={logicalDay} open />{" "}</>}
+                {task.scheduledFor && `Planned for ${formatWeekday(task.scheduledFor)}`}
+              </p>
+            </Row>
+          );
+        }}
+      </Section>
+
+      <Section title="Next 7 days" items={items.upcoming}>
+        {({ type, id, title, day, kind }) => (
+          <LinkRow
+            key={id}
+            title={title}
+            detail={`${kind} ${formatWeekday(day)}`}
+            onOpen={() => onOpen(type, id)}
+          />
+        )}
+      </Section>
+
+      {app.reviewDue && (
+        <button
+          type="button"
+          className="button-primary"
+          disabled={action.pending}
+          onClick={() => void action.run(app.finishReview, () => app.setTab("notes"))}
+        >
+          Finish review
+        </button>
+      )}
+
+      <div>
+        <button
+          type="button"
+          className="section-toggle"
+          aria-expanded={app.showPastWeeks}
+          onClick={() => app.setShowPastWeeks(!app.showPastWeeks)}
+        >
+          Past weeks <Icon name={app.showPastWeeks ? "down" : "right"} />
+        </button>
+        {app.showPastWeeks && (
+          <Suspense fallback={<p className="meta" role="status">Loading past weeks…</p>}>
+            {app.reviewReady ? (
+              <PastWeeks
+                logicalDay={logicalDay}
+                dayStartHour={app.dayStartHour}
+                projects={projects}
+                completions={app.state.completions}
+                reviews={app.state.reviews}
+                logs={app.state.logs}
+              />
+            ) : <p className="meta" role="status">Loading past weeks…</p>}
+          </Suspense>
         )}
       </div>
-
-      <div className="review-grid-wrap">
-        <div className="review-grid">
-          <div className="review-grid-head" />
-          {dayLabels.map((label, index) => (
-            <div
-              key={`day-head-${weekDays[index]}`}
-              className="review-grid-head"
-            >
-              {label}
-            </div>
-          ))}
-
-          <div className="review-grid-label">Tasks completed</div>
-          {weekDays.map((day) => (
-            <div
-              key={`task-${day}`}
-              className="review-grid-cell review-grid-value"
-            >
-              {taskCounts.get(day) ?? 0}
-            </div>
-          ))}
-
-          {trackedProjects.map((project) => (
-            <Fragment key={`project-row-${project.id}`}>
-              <div
-                key={`project-label-${project.id}`}
-                className="review-grid-label"
-              >
-                <span
-                  className="review-label-text"
-                  title={`${project.title} TODOs`}
-                >
-                  {project.title} TODOs
-                </span>
-              </div>
-              {weekDays.map((day) => (
-                <div
-                  key={`project-${project.id}-${day}`}
-                  className="review-grid-cell review-grid-value"
-                >
-                  {projectTodoDoneMap.get(project.id)?.get(day) ?? 0}
-                </div>
-              ))}
-            </Fragment>
-          ))}
-        </div>
-      </div>
-    </section>
+    </div>
   );
 }

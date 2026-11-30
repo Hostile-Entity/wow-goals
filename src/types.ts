@@ -123,6 +123,10 @@ export interface AppSettings {
   /** Unused since schema 6, and always empty after that upgrade. */
   focusTaskIds: string[];
   lastBackupAt?: string;
+  /** 0 is Sunday, which is also used when this is missing. */
+  reviewDay?: number;
+  /** The last day the review was done or its reminder was hidden. */
+  reviewHandledOn?: string;
 }
 
 export interface AppStateData {

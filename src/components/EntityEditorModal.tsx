@@ -24,8 +24,8 @@ interface Props {
   /** Notes have their own editor. */
   type: Exclude<EntityType, "note">;
   entity?: Task | Project | Goal;
-  /** Starts a new task made from a note. */
-  initialTask?: { title: string; sourceNoteId: string };
+  /** Starts a new task from a note, or for a project or goal. */
+  initialTask?: Pick<Partial<Task>, "title" | "sourceNoteId" | "projectId" | "goalId">;
   goals: AppData["linkableGoals"];
   projects: AppData["linkableProjects"];
   app: AppData;
@@ -101,8 +101,8 @@ export function EntityEditorModal({
   );
   const [deadline, setDeadline] = useState(task?.deadline ?? "");
   const [scheduledFor, setScheduledFor] = useState(task?.scheduledFor ?? "");
-  const [goalId, setGoalId] = useState(task?.goalId ?? "");
-  const [projectId, setProjectId] = useState(task?.projectId ?? "");
+  const [goalId, setGoalId] = useState(task?.goalId ?? initialTask?.goalId ?? "");
+  const [projectId, setProjectId] = useState(task?.projectId ?? initialTask?.projectId ?? "");
   const [priority, setPriority] = useState(task?.priority ?? 2);
   // Follows the saved list until another one is chosen here.
   const [chosenPlace, setChosenPlace] = useState<ItemStatus | null>(null);
@@ -171,7 +171,7 @@ export function EntityEditorModal({
             projectId: projectId || undefined,
             priority,
             ...(canPlace ? { status: place } : {}),
-            ...(initialTask ? { sourceNoteId: initialTask.sourceNoteId } : {}),
+            ...(initialTask?.sourceNoteId ? { sourceNoteId: initialTask.sourceNoteId } : {}),
           },
           revision,
         );

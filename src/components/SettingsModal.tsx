@@ -1,5 +1,6 @@
 import { ReactNode, useId, useRef, useState } from "react";
 import { formatDateTime } from "../state/dates";
+import { weekdays } from "../state/review";
 import { ChoiceRow } from "./ChoiceRow";
 import { Dialog } from "./Dialog";
 import { Icon, IconName } from "./Icon";
@@ -17,6 +18,7 @@ interface SettingsModalProps {
   logicalDay: string;
   logicalOffset: number;
   dayStartHour: number;
+  reviewDay: number;
   soundVolume: number;
   showStatus: boolean;
   theme: "light" | "wow";
@@ -32,6 +34,7 @@ interface SettingsModalProps {
   resetLogicalDayToToday(): Promise<void>;
   setLogicalDay(day: string): Promise<void>;
   setDayStartHour(hour: number): Promise<void>;
+  setReviewDay(day: number): Promise<void>;
   setSoundVolume(volume: number): Promise<void>;
   setShowStatus(next: boolean): Promise<void>;
   setTheme(next: "light" | "wow"): Promise<void>;
@@ -108,6 +111,7 @@ export function SettingsModal({
   logicalDay,
   logicalOffset,
   dayStartHour,
+  reviewDay,
   soundVolume,
   showStatus,
   theme,
@@ -123,6 +127,7 @@ export function SettingsModal({
   resetLogicalDayToToday,
   setLogicalDay,
   setDayStartHour,
+  setReviewDay,
   setSoundVolume,
   setShowStatus,
   setTheme,
@@ -175,6 +180,19 @@ export function SettingsModal({
               {hours.map((hour) => (
                 <option key={hour} value={hour}>{String(hour).padStart(2, "0")}:00</option>
               ))}
+            </select>
+            <Icon name="down" />
+          </label>
+          <label className="settings-row settings-select">
+            <span className="settings-row-text">Weekly review reminder</span>
+            <select
+              value={reviewDay}
+              onChange={(event) => {
+                const day = Number(event.target.value);
+                void action.run(() => setReviewDay(day));
+              }}
+            >
+              {weekdays.map((name, day) => <option key={name} value={day}>{name}</option>)}
             </select>
             <Icon name="down" />
           </label>

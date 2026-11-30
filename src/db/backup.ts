@@ -189,6 +189,11 @@ function validateBackup(raw: unknown): { data: LegacyData; version: number } {
     fail("invalid settings");
   if (s.lastBackupAt !== undefined && !dateTime(s.lastBackupAt))
     fail("invalid backup timestamp");
+  if (s.reviewDay !== undefined &&
+      (!Number.isInteger(s.reviewDay) || s.reviewDay < 0 || s.reviewDay > 6))
+    fail("invalid review day");
+  if (s.reviewHandledOn !== undefined && !day(s.reviewHandledOn))
+    fail("invalid review date");
   if (
     raw.schemaVersion >= 2 &&
     (!Array.isArray(s.focusTaskIds) ||

@@ -188,9 +188,9 @@ test("editing a note doesn't move it, but moves its topic to the top", async ({ 
   await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
   await expect(card(page, "old")).toContainText("Edited");
   expect(await order()).toEqual(["new", "old"]);
-  await tab(page, "More").click();
-  await page.getByRole("button", { name: "Review inbox" }).click();
-  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("new");
+  // Sorting starts with the oldest note, whatever the list's order.
+  await page.getByRole("button", { name: "Sort notes" }).click();
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("old");
   await page.keyboard.press("Escape");
 
   await tab(page, "Library").click();

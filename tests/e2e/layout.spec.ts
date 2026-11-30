@@ -43,7 +43,6 @@ for (const theme of ["light", "wow"]) {
     await expect(page.locator(".more-tabs")).toHaveCSS("margin-bottom", "8px");
     const review = page.locator(".review-wrap > .card").first();
     await expect(review).toHaveCSS("padding", "8px 14px");
-    await expect(review.getByRole("heading", { name: "Active projects" })).toHaveCSS("margin-top", "0px");
     await expect(page.locator(".review-wrap")).toHaveCSS("gap", "12px");
     await page.getByRole("button", { name: "Goals", exact: true }).click();
     await checkCard("#item-goal-goal-a");
