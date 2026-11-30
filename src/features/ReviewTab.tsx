@@ -321,7 +321,7 @@ export function ReviewTab({
           onChange={(e) => updateDraft({ note: e.currentTarget.value })}
           placeholder="What changed this week?"
         />
-        <button type="button" onClick={handleSaveOrEdit} disabled={isSaving || draft?.conflict}>
+        <button type="button" className={isLocked ? "" : "button-primary"} onClick={handleSaveOrEdit} disabled={isSaving || draft?.conflict}>
           {isSaving ? "Saving..." : isLocked ? "Edit" : "Save Weekly Review"}
         </button>
         {draft?.conflict && (

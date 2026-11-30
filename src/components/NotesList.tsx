@@ -4,7 +4,9 @@ import { AppData } from "../state/useAppData";
 import { topicTone } from "../state/topicColors";
 import { Selection } from "../state/useSelection";
 import { Note } from "../types";
+import { Icon, Ribbon } from "./Icon";
 import { ItemCard } from "./ItemCard";
+import { ItemTimestamp } from "./ItemTimestamp";
 import { ExpandableDescription } from "./ExpandableDescription";
 
 function PlainNote({ text }: { text: string }) {
@@ -23,6 +25,8 @@ interface NoteCardProps {
   /** Both are stable, so a change to one note doesn't redraw the others. */
   topicById: AppData["topicById"];
   topicId?: string;
+  logicalDay: string;
+  dayStartHour: number;
   expanded: boolean;
   onExpandedChange(id: string, expanded: boolean): void;
   onManage(note: Note): void;
@@ -32,7 +36,7 @@ interface NoteCardProps {
 }
 
 const NoteCard = memo(function NoteCard({
-  note, status, topicById, topicId, expanded, onExpandedChange, onManage,
+  note, status, topicById, topicId, logicalDay, dayStartHour, expanded, onExpandedChange, onManage,
   selected, onSelect,
 }: NoteCardProps) {
   const pinned = note.pinned && note.status === "reference";
@@ -47,6 +51,7 @@ const NoteCard = memo(function NoteCard({
     <ItemCard
       type="note"
       entity={note}
+      title={note.title}
       className={pinned ? "is-in-progress" : note.status === "archived" ? "is-dimmed" : ""}
       actions={selected !== undefined ? (
         <label className="select-item">
@@ -58,10 +63,24 @@ const NoteCard = memo(function NoteCard({
           />
         </label>
       ) : (
-        <button className="manage-btn" onClick={() => onManage(note)}>Edit</button>
+        <button className="manage-btn" onClick={() => onManage(note)}><span>Edit</span></button>
       )}
+      details={(details || topics.length > 0) && (
+        <>
+          {details && <div className="note-status">{details}</div>}
+          {topics.length > 0 && (
+            <ul className="topic-labels" aria-label="Topics">
+              {topics.map((topic) => (
+                <li key={topic.id} className={`topic-label ${topicTone(topic)}`}>
+                  <Ribbon />{topic.name}
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+      date={<ItemTimestamp entity={note} logicalDay={logicalDay} dayStartHour={dayStartHour} />}
     >
-      <div className="title note-title">{note.title}</div>
       {note.description ? (
         <ExpandableDescription
           className="note-description"
@@ -73,18 +92,6 @@ const NoteCard = memo(function NoteCard({
           </Suspense>
         </ExpandableDescription>
       ) : null}
-      {(details || topics.length > 0) && (
-        <div className="card-footer-left">
-          {details && <div className="tags note-status">{details}</div>}
-          {topics.length > 0 && (
-            <ul className="topic-labels" aria-label="Topics">
-              {topics.map((topic) => (
-                <li key={topic.id} className={`topic-label ${topicTone(topic)}`}>{topic.name}</li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
     </ItemCard>
   );
 });
@@ -92,6 +99,7 @@ const NoteCard = memo(function NoteCard({
 interface NotesListProps {
   app: Pick<
     AppData, "openNotes" | "setNoteOpen" | "showStatus" | "statusLabel" | "topicById"
+    | "logicalDay" | "dayStartHour"
   >;
   notes: Note[];
   emptyMessage: string;
@@ -160,7 +168,8 @@ export function NotesList({
                   aria-expanded={showArchived}
                   onClick={() => setShowArchived((open) => !open)}
                 >
-                  Archived ({archived?.length})
+                  Archived <span>{archived?.length}</span>
+                  <Icon name={showArchived ? "down" : "right"} />
                 </button>
               ) : (
                 <NoteCard
@@ -168,6 +177,8 @@ export function NotesList({
                   status={app.showStatus ? app.statusLabel(row) : ""}
                   topicById={app.topicById}
                   topicId={topicId}
+                  logicalDay={app.logicalDay}
+                  dayStartHour={app.dayStartHour}
                   expanded={app.openNotes.has(row.id)}
                   onExpandedChange={app.setNoteOpen}
                   onManage={onManage}

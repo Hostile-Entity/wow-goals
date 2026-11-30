@@ -117,18 +117,6 @@ export type GoalDraft = {
   metrics?: GoalMetric[];
   primaryMetricId?: string;
 };
-export function formatDateTime(iso: string) {
-  const d = new Date(iso);
-  return Number.isFinite(d.getTime())
-    ? d.toLocaleString([], {
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-      })
-    : iso;
-}
 export function formatDueLabel(deadline: string, logicalDay: string) {
   const diff = Math.round(
     (new Date(`${deadline}T12:00:00`).getTime() -

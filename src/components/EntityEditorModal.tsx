@@ -5,25 +5,21 @@ import {
   ProjectDraft,
   TaskDraft,
 } from "../state/useAppData";
-import { EntityType, Goal, ItemStatus, Note, Project, Task } from "../types";
+import { EntityType, Goal, ItemStatus, Project, Task } from "../types";
 import { Dialog } from "./Dialog";
 import { EntityActions } from "./EntityActions";
 import { useAction } from "./useAction";
 import { uid } from "../db";
-import { CopyNoteButton } from "./CopyNoteButton";
 import { ConversionContext, ConversionNotice } from "./ConversionNotice";
 import { EntityMetadata } from "./EntityMetadata";
-import { useNoteDescriptionSize } from "./useNoteDescriptionSize";
 import { isOpen, statusLabel, taskPriorities } from "../state/lifecycle";
-import { taskTitleFrom } from "../state/noteTask";
 import { taskGroup } from "../state/taskGroups";
-import { NoteDraft } from "../state/topics";
-import { addTypedTopic, TopicChoice, TopicPicker } from "./TopicPicker";
 
 interface Props {
   mode: "create" | "edit";
-  type: EntityType;
-  entity?: Note | Task | Project | Goal;
+  /** Notes have their own editor. */
+  type: Exclude<EntityType, "note">;
+  entity?: Task | Project | Goal;
   /** Starts a new task made from a note. */
   initialTask?: { title: string; sourceNoteId: string };
   goals: AppData["linkableGoals"];
@@ -32,46 +28,36 @@ interface Props {
   onSaveTask(input: TaskDraft, revision?: string): Promise<void>;
   onSaveProject(input: ProjectDraft, revision?: string): Promise<void>;
   onSaveGoal(input: GoalDraft, revision?: string): Promise<void>;
-  onSaveNote(input: NoteDraft, revision?: string): Promise<Note | undefined>;
   onOpen(type: EntityType, id: string): void;
-  onConverted(type: Exclude<EntityType, "note">, id: string, note: Note): void;
-  onInboxResolved(id: string): void;
   conversion?: ConversionContext;
   close(): void;
 }
 
 const taskPlaces = ["doing", "open", "someday"] as const;
 
-export function EntityEditorModal(props: Props) {
-  const {
-    mode,
-    type,
-    entity,
-    initialTask,
-    goals,
-    projects,
-    app,
-    onSaveTask,
-    onSaveProject,
-    onSaveGoal,
-    onSaveNote,
-    onOpen,
-    onConverted,
-    onInboxResolved,
-    conversion,
-    close,
-  } = props;
+export function EntityEditorModal({
+  mode,
+  type,
+  entity,
+  initialTask,
+  goals,
+  projects,
+  app,
+  onSaveTask,
+  onSaveProject,
+  onSaveGoal,
+  onOpen,
+  conversion,
+  close,
+}: Props) {
   const task = entity as Task | undefined;
   const goal = entity as Goal | undefined;
   const [title, setTitle] = useState(entity?.title ?? initialTask?.title ?? "");
-  const [revision, setRevision] = useState(entity?.updatedAt);
+  const [revision] = useState(entity?.updatedAt);
   const [description, setDescription] = useState(entity?.description ?? "");
-  const descriptionRef = useRef<HTMLTextAreaElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
-  const lastField = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
   const descriptionId = useId();
   const formId = useId();
-  useNoteDescriptionSize(descriptionRef, type === "note");
   const [summary, setSummary] = useState(
     (entity as Project | undefined)?.summary ?? "",
   );
@@ -83,14 +69,6 @@ export function EntityEditorModal(props: Props) {
   const [place, setPlace] = useState<ItemStatus>(entity?.status ?? "open");
   const canPlace = type === "task" && (!entity || isOpen(entity));
   const shownIn = taskGroup({ status: place, deadline, scheduledFor }, app.logicalDay);
-  const [topics, setTopics] = useState<TopicChoice>({
-    topicIds: type === "note" ? (entity as Note | undefined)?.topicIds ?? [] : [],
-    newTopics: [],
-    typed: "",
-  });
-  // A task being made from this note. The note's own unsaved edits stay here.
-  const [taskTitle, setTaskTitle] = useState<string | null>(null);
-  const [madeTask, setMadeTask] = useState("");
   const [metrics, setMetrics] = useState(
     type === "goal"
       ? (goal?.metrics ?? [
@@ -112,7 +90,6 @@ export function EntityEditorModal(props: Props) {
       projectId,
       priority,
       place,
-      topics,
       metrics,
       primary,
     }),
@@ -128,7 +105,6 @@ export function EntityEditorModal(props: Props) {
       projectId,
       priority,
       place,
-      topics,
       metrics,
       primary,
     }) !== initial;
@@ -141,14 +117,8 @@ export function EntityEditorModal(props: Props) {
   async function save(event: FormEvent) {
     event.preventDefault();
     if (!title.trim()) return;
-    let sorted = false;
     await action.run(async () => {
       const common = { title: title.trim(), description };
-      if (type === "note") {
-        const { topicIds, newTopics } = addTypedTopic(topics, app.topics);
-        const saved = await onSaveNote({ ...common, topicIds, newTopics }, revision);
-        sorted = entity?.status === "inbox" && saved?.status === "reference";
-      }
       if (type === "task")
         await onSaveTask(
           {
@@ -178,42 +148,11 @@ export function EntityEditorModal(props: Props) {
           { ...common, metrics, primaryMetricId: primary },
           revision,
         );
-    }, () => {
-      if (sorted && entity) onInboxResolved(entity.id);
-      else close();
-    });
-  }
-  function startTask() {
-    const field = lastField.current;
-    const selected = field &&
-      taskTitleFrom(field.value, field.selectionStart ?? 0, field.selectionEnd ?? 0);
-    setMadeTask("");
-    setTaskTitle(selected || title.trim());
+    }, close);
   }
   const missingGoal = goalId && !goals.some((row) => row.id === goalId);
   const missingProject =
     projectId && !projects.some((row) => row.id === projectId);
-  const note = entity as Note | undefined;
-  function triage(to: Exclude<EntityType, "note">) {
-    if (note)
-      void action.run(
-        async () => {
-          const { topicIds, newTopics } = addTypedTopic(topics, app.topics);
-          const id = await app.triageNote(
-            {
-              ...note,
-              updatedAt: revision ?? note.updatedAt,
-              title,
-              description,
-              topicIds,
-            },
-            to,
-            newTopics,
-          );
-          onConverted(to, id, note);
-        },
-      );
-  }
   const sourceNoteId = initialTask?.sourceNoteId ?? (type === "task" ? task?.sourceNoteId : undefined);
   const sourceNote = app.state.notes.find((row) => row.id === sourceNoteId);
   const goalField = (
@@ -238,14 +177,13 @@ export function EntityEditorModal(props: Props) {
     </label>
   );
   return (
-    <>
     <Dialog
       title={`${mode === "create" ? "Create" : "Edit"} ${type}`}
       close={close}
       dirty={dirty}
       busy={action.pending || app.busy}
       initialFocus={mode === "create" ? titleRef : undefined}
-      className={`entity-editor${type === "note" ? " note-editor" : ""}`}
+      className="entity-editor"
       footer={
         <button type="submit" form={formId} className="button-primary" disabled={!title.trim() || action.pending || app.busy}>
           {action.pending ? "Saving…" : "Save"}
@@ -264,7 +202,6 @@ export function EntityEditorModal(props: Props) {
             <span className="field-label">Title</span>
             <input
               ref={titleRef}
-              onFocus={() => { lastField.current = titleRef.current; }}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               required
@@ -283,15 +220,11 @@ export function EntityEditorModal(props: Props) {
             </label>
           )}
           <div className="inline-select editor-description">
-            <label htmlFor={descriptionId} className="field-label" id={type === "note" ? "note-description-label" : undefined}>
+            <label htmlFor={descriptionId} className="field-label">
               {type === "project" ? "TODO source" : "Description"}
             </label>
             <textarea
               id={descriptionId}
-              ref={descriptionRef}
-              onFocus={() => { lastField.current = descriptionRef.current; }}
-              aria-labelledby={type === "note" ? "note-description-label" : undefined}
-              aria-describedby={type === "note" ? "note-markdown-hint" : undefined}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
                 rows={type === "project" ? 5 : 3}
@@ -301,32 +234,6 @@ export function EntityEditorModal(props: Props) {
                   : "Description"
               }
             />
-            {type === "note" && (
-              <div className="note-description-tools">
-                <span id="note-markdown-hint" className="meta markdown-hint">
-                  Markdown: **bold**, *italic*, lists, [link](url), `code`.
-                </span>
-                {mode === "edit" && (
-                  <button
-                    type="button"
-                    className="make-task-button"
-                    title="Uses the selected text, or the current line"
-                    // Keep the text selected, and the phone keyboard open, when tapped.
-                    onPointerDown={(event) => event.preventDefault()}
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={startTask}
-                  >
-                    Make task
-                  </button>
-                )}
-                {mode === "edit" && <CopyNoteButton title={title} description={description} />}
-              </div>
-            )}
-            {type === "note" && (
-              <p className="meta make-task-status" role="status">
-                {madeTask && `Task “${madeTask}” added.`}
-              </p>
-            )}
           </div>
           {type === "project" && (
             <p className="meta">
@@ -334,14 +241,6 @@ export function EntityEditorModal(props: Props) {
             </p>
           )}
           </fieldset>
-          {type === "note" && (
-            <TopicPicker
-              topics={app.topics}
-              recent={app.recentTopics}
-              value={topics}
-              onChange={setTopics}
-            />
-          )}
           {(type === "task" || type === "project") && <fieldset className="editor-group editor-schedule"><legend>Schedule</legend>
           {(type === "task" || type === "project") && (
             <label className="inline-select">
@@ -551,63 +450,6 @@ export function EntityEditorModal(props: Props) {
           {action.error}
         </p>
       )}
-      {mode === "edit" && type === "note" && note && (
-        <section aria-label="Convert to">
-          {note.triagedTo ? (
-            <>
-              <p className="meta">Converted to {note.triagedTo}.</p>
-              <div className="actions">
-                {note.triagedId && (
-                  <>
-                    <button
-                      disabled={action.pending}
-                      onClick={() => {
-                        if (guard()) onOpen(note.triagedTo!, note.triagedId!);
-                      }}
-                    >
-                      Open result
-                    </button>
-                    <button
-                      disabled={action.pending}
-                      onClick={() => {
-                        if (guard())
-                          void action.run(() => app.undoTriage(note.id), close);
-                      }}
-                    >
-                      Undo conversion
-                    </button>
-                  </>
-                )}
-              </div>
-            </>
-          ) : (
-            <>
-              <h4>Convert to…</h4>
-              <p className="meta">This converts and archives the whole note.</p>
-              <div className="actions convert-actions">
-                <button
-                  disabled={action.pending || !title.trim()}
-                  onClick={() => triage("task")}
-                >
-                  Task
-                </button>
-                <button
-                  disabled={action.pending || !title.trim()}
-                  onClick={() => triage("project")}
-                >
-                  Project
-                </button>
-                <button
-                  disabled={action.pending || !title.trim()}
-                  onClick={() => triage("goal")}
-                >
-                  Goal
-                </button>
-              </div>
-            </>
-          )}
-        </section>
-      )}
       {mode === "edit" && entity && (
         <>
           {type === "task" && (
@@ -642,34 +484,10 @@ export function EntityEditorModal(props: Props) {
             entity={entity}
             app={app}
             beforeAction={guard}
-            revision={type === "note" ? revision : undefined}
-            onStatusChanged={() => {
-              if (type !== "note") return;
-              if (entity.status === "inbox") onInboxResolved(entity.id);
-              // This view made the change, so it can still save the rest of the note.
-              else setRevision(app.revisionOf("note", entity.id));
-            }}
-            onDeleted={type === "note" && entity.status === "inbox" ? () => onInboxResolved(entity.id) : undefined}
           />
           <EntityMetadata entity={entity} />
         </>
       )}
     </Dialog>
-    {taskTitle !== null && note && (
-      <EntityEditorModal
-        {...props}
-        mode="create"
-        type="task"
-        entity={undefined}
-        conversion={undefined}
-        initialTask={{ title: taskTitle, sourceNoteId: note.id }}
-        onSaveTask={async (input) => {
-          await app.createTask(input);
-          setMadeTask(input.title);
-        }}
-        close={() => setTaskTitle(null)}
-      />
-    )}
-    </>
   );
 }

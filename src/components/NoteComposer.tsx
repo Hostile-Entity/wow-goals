@@ -34,7 +34,7 @@ export function NoteComposer({ app }: {
           ref={app.noteTextareaRef}
           value={app.noteInput}
           onChange={(event) => app.setNoteInput(event.target.value)}
-          placeholder="Add a note..."
+          placeholder="Add a note…"
           aria-label="Add a note..."
           rows={1}
         />

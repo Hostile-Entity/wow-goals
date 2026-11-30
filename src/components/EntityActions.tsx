@@ -1,38 +1,26 @@
-import { BaseEntity, EntityType, ItemStatus, Note } from "../types";
+import { BaseEntity, EntityType, ItemStatus } from "../types";
 import { AppData } from "../state/useAppData";
-import { unarchivedStatus } from "../state/topics";
 import { isOpen, lifecycle, statusActionLabel } from "../state/lifecycle";
 import { useAction } from "./useAction";
 
+/** Notes use NoteMoreMenu instead. */
 export function EntityActions({
   type,
   entity,
   app,
   beforeAction,
-  onStatusChanged,
-  onDeleted,
-  revision,
 }: {
-  type: EntityType;
+  type: Exclude<EntityType, "note">;
   entity: BaseEntity;
-  app: Pick<
-    AppData,
-    "setStatus" | "archiveNote" | "unarchiveNote" | "setNotePinned" | "permanentDelete"
-  >;
+  app: Pick<AppData, "setStatus" | "permanentDelete">;
   beforeAction?: () => boolean;
-  onStatusChanged?: () => void;
-  onDeleted?: () => void;
-  /** Protects a note that was changed in another view. */
-  revision?: string;
 }) {
   const action = useAction();
-  const run = (operation: () => Promise<unknown>, after?: () => void) => {
-    if (!beforeAction || beforeAction()) void action.run(operation, after);
+  const run = (operation: () => Promise<unknown>) => {
+    if (!beforeAction || beforeAction()) void action.run(operation);
   };
-  const note = type === "note" ? entity as Note : undefined;
-  // Open tasks move between Now, Next and Someday in the form. Notes leave the
-  // Inbox by getting a topic, and come back from the archive to where they belong.
-  const statuses = note ? [] : lifecycle[type].filter(
+  // Open tasks move between Now, Next and Someday in the form.
+  const statuses = lifecycle[type].filter(
     (status) =>
       status !== entity.status &&
       !(type === "task" && (status === "done" || (isOpen(entity) && isOpen({ status })))) &&
@@ -49,40 +37,16 @@ export function EntityActions({
             key={status}
             disabled={action.pending}
             onClick={() =>
-              run(() => app.setStatus(type, entity.id, status, revision), onStatusChanged)
+              run(() => app.setStatus(type, entity.id, status))
             }
           >
             {statusActionLabel(type, entity.status, status)}
           </button>
         ))}
-        {note?.status === "reference" && (
-          <button
-            disabled={action.pending}
-            onClick={() =>
-              run(() => app.setNotePinned(note.id, !note.pinned, revision), onStatusChanged)
-            }
-          >
-            {note.pinned ? "Unpin" : "Pin"}
-          </button>
-        )}
-        {note && (
-          <button
-            disabled={action.pending}
-            onClick={() => run(
-              () => note.status === "archived"
-                ? app.unarchiveNote(note.id, revision)
-                : app.archiveNote(note.id, revision),
-              onStatusChanged,
-            )}
-          >
-            {note.status === "archived"
-              ? statusActionLabel("note", "archived", unarchivedStatus(note)) : "Archive"}
-          </button>
-        )}
         <button
           className="danger"
           disabled={action.pending}
-          onClick={() => run(() => app.permanentDelete(type, entity.id), onDeleted)}
+          onClick={() => run(() => app.permanentDelete(type, entity.id))}
         >
           Delete
         </button>

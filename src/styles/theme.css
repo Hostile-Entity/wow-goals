@@ -1,38 +1,54 @@
-:root {
-  --wow-bg: #f5f7f6;
-  --wow-bg-mid: #f5f7f6;
-  --wow-bg-top: #ffffff;
-  --wow-panel: #ffffff;
-  --wow-panel-inner: #f6f8f7;
-  --wow-border: #ccd8d1;
-  --wow-border-soft: #e0e7e3;
-  --wow-border-blue: #8aa4c2;
-  --wow-gold: #315f4c;
-  --wow-gold-soft: #47715d;
-  --wow-text: #20332a;
-  --wow-text-muted: #586b60;
-  --wow-red: #c13232;
-  --wow-green: #1f7a3c;
-  --wow-shadow-strong: 0 4px 16px rgba(15, 28, 48, 0.08);
-  --wow-font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+/* Colors and base controls. Both themes share the same layout. */
 
-  --bg: var(--wow-bg);
-  --panel: var(--wow-panel);
-  --panel-alt: var(--wow-panel-inner);
-  --text: var(--wow-text);
-  --muted: var(--wow-text-muted);
-  --accent: var(--wow-green);
-  --accent-2: var(--wow-gold);
-  --danger: var(--wow-red);
+:root {
+  /* Surfaces */
+  --bg: #f5f7f6;
+  --raised: #ffffff;
+  --panel: #ffffff;
+  --panel-alt: #f6f8f7;
+  --card-bg: #ffffff;
+  --card-fade: #ffffffa8;
+  --card-shadow: none;
+  --field-bg: #ffffff;
+  --backdrop: #16281e8c;
+  --line: #e0e7e3;
+  --card-edge: #ccd8d1;
+  --control-edge: #9db0a5;
+  --checkbox-edge: #6f8478;
+
+  /* Text */
+  --text: #20332a;
+  --heading: #20332a;
+  --title: #20332a;
+  --description: #46594e;
+  --muted: #586b60;
+  --gold: #315f4c; /* Counts and the current tab */
+  --ice: #315f4c; /* Things you can tap */
+  --danger: #c13232;
+  --focus: #315f4c;
+  --text-shadow: none;
+
+  --button-bg: #f6f8f7;
+  --button-bg-active: #e8f1eb;
+  --pinned-edge: #315f4c;
+
+  /* Task priority: only used for the bar on the left */
   --priority-high: #9c352c;
   --priority-normal: #765209;
   --priority-low: #355e28;
   --priority-optional: #555d69;
-  --task-due-ink: #674508;
-  --task-due-fill: #fcf1d9;
-  --task-due-line: #ac864d;
+
+  --due-ink: #20332a;
+  --due-today-ink: #674508;
+  --due-today-fill: #fcf1d9;
+  --due-today-edge: #ac864d;
+  --due-overdue-ink: #ffffff;
+  --due-overdue-fill: #8a5200;
+
   --mark-ink: #20332a;
   --mark-fill: #cfe6d8;
+
+  /* Only used for ribbons and color choices */
   --topic-blue: #2563ae;
   --topic-orange: #b8560f;
   --topic-green: #2f7a3d;
@@ -43,59 +59,69 @@
   --topic-pink: #b13a7c;
   --topic-brown: #7a5236;
   --topic-gray: #5f6b76;
-  --ok: var(--wow-green);
-  --line: var(--wow-border-soft);
-  --radius: 12px;
-  --tabs-height: 52px;
-  --button-height: 36px;
-  --button-primary-height: 40px;
-  --notes-composer-height: 60px;
-  --notes-composer-live-height: 60px;
-  --space-card-block: 6px;
-  --space-card-inline: 12px;
-  --space-list: 8px;
-  --space-section: 8px;
-  --space-heading: 6px;
-  --space-row: 4px;
-  --space-dialog-inset: 12px;
 
-  --body-bg: #f5f7f6;
-  --button-bg: #ffffff;
-  --button-bg-active: #e8f1eb;
-  --button-border: #ccd8d1;
-  --button-shadow: none;
-  --button-hover-text: #244b39;
-  --button-primary-bg: #315f4c;
-  --button-primary-text: #ffffff;
-  --button-primary-border: #315f4c;
+  --portrait-bg: #e8f1eb;
+  --portrait-ink: #315f4c;
+
+  --font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  /* Sizes */
+  --radius: 7px;
+  --page-inline: 20px;
+  --tabs-height: 61px;
+  --notes-composer-live-height: 60px;
+  --space-list: 8px;
+  --space-section: 12px;
+  --description-line: 1.25rem;
 }
 
 :root[data-theme="wow"] {
   color-scheme: dark;
-  --wow-bg: #05070b;
-  --wow-bg-mid: #101520;
-  --wow-bg-top: #181f30;
-  --wow-panel: #141823;
-  --wow-panel-inner: #0c1018;
-  --wow-border: #c89b3c;
-  --wow-border-soft: #7a5b24;
-  --wow-border-blue: #3d6ea8;
-  --wow-gold: #f7d87b;
-  --wow-gold-soft: #d3b167;
-  --wow-text: #f5f3e7;
-  --wow-text-muted: #c3b79b;
-  --wow-red: #ff4a4a;
-  /* Wrath 3.3.5a QuestDifficultyColors, also used for hostile target levels.
-     https://github.com/wowgaming/3.3.5-interface-files/blob/d0339b17b0221db76e6acd2dc2915d224a5b62ca/Constants.lua#L403-L409 */
-  --priority-high: rgb(100% 10% 10%);
-  --priority-normal: rgb(100% 100% 0%);
-  --priority-low: rgb(25% 75% 25%);
-  --priority-optional: rgb(50% 50% 50%);
-  --task-due-ink: #ffe1ab;
-  --task-due-fill: #332819;
-  --task-due-line: #a88c5f;
-  --mark-ink: #1b1206;
-  --mark-fill: #c1a860;
+
+  --bg: #070c14;
+  --raised: #0e1823;
+  --panel: #0e1823;
+  --panel-alt: #0b1625;
+  --card-bg: linear-gradient(#0b1728f0, #070f1cf2);
+  --card-fade: #081120b0;
+  --card-shadow: 0 0 0 1px #02050a;
+  --field-bg: #0b1625;
+  --backdrop: #000a;
+  --line: #243545;
+  --card-edge: #536a7c;
+  --control-edge: #4c6375;
+  --checkbox-edge: #8da4b4;
+
+  --text: #eef3f7;
+  --heading: #d5e2ea;
+  --title: #f2cf73;
+  --description: #bccad5;
+  --muted: #a9b8c5;
+  --gold: #f2cf73;
+  --ice: #9fdff8;
+  --danger: #ff7d70;
+  --focus: #8fe0ff;
+  --text-shadow: 0 1px 3px #000;
+
+  --button-bg: #12253780;
+  --button-bg-active: #16303f;
+  --pinned-edge: #b79d5a;
+
+  --priority-high: #ff7d70;
+  --priority-normal: #f3da5c;
+  --priority-low: #6fd184;
+  --priority-optional: #a9b0b8;
+
+  --due-ink: #dce7ee;
+  --due-today-ink: #ffd9a0;
+  --due-today-fill: #3a2814;
+  --due-today-edge: #c8924a;
+  --due-overdue-ink: #1d1003;
+  --due-overdue-fill: #ffb45e;
+
+  --mark-ink: #1d1003;
+  --mark-fill: #f2cf73;
+
   /* Based on the WotLK class colors, which have no teal or gray. */
   --topic-blue: #3b8eea;
   --topic-orange: #ff7d0a;
@@ -107,171 +133,206 @@
   --topic-pink: #f58cba;
   --topic-brown: #c79c6e;
   --topic-gray: #b8c0cc;
-  --wow-green: #1eff00;
-  --wow-shadow-strong: 0 0 18px rgba(0, 0, 0, 0.95);
-  --wow-font: Verdana, "Open Sans", Arial, "Helvetica Neue", Helvetica, sans-serif;
 
-  --body-bg:
-    radial-gradient(circle at top, #27344e 0, rgba(8, 9, 14, 0.9) 55%, #020308 100%),
-    radial-gradient(circle at bottom, #1d1010 0, transparent 60%);
-  --button-bg: radial-gradient(circle at top, rgba(83, 115, 168, 0.15) 0, transparent 60%), linear-gradient(180deg, #171d2a 0%, #0a0f17 100%);
-  --button-bg-active:
-    radial-gradient(circle at top, rgba(89, 132, 192, 0.45) 0, transparent 60%),
-    linear-gradient(180deg, #1a2233 0, #070910 100%);
-  --button-border: var(--wow-border-soft);
-  --button-shadow: 0 0 8px rgba(0, 0, 0, 0.9), inset 0 0 2px rgba(255, 255, 255, 0.1);
-  --button-hover-text: var(--wow-gold);
-  --button-primary-bg: linear-gradient(#f7d87b, #c89b3c);
-  --button-primary-text: #221205;
-  --button-primary-border: #7a5b24;
+  --portrait-bg: radial-gradient(circle at 38% 26%, #2880b0, #14405a 60%, #070c14);
+  --portrait-ink: #fff3cf;
+
+  --font: Verdana, "Open Sans", Arial, "Helvetica Neue", Helvetica, sans-serif;
 }
 
-* {
-  box-sizing: border-box;
-}
+/* ---------- Base ---------- */
+
+* { box-sizing: border-box; }
 
 html,
 body,
-#root {
-  height: 100%;
-}
+#root { height: 100%; }
 
 body {
   margin: 0;
-  font-family: var(--wow-font);
-  color: var(--text);
-  background: var(--body-bg);
   overflow: hidden;
-  line-height: 1.5;
+  background: var(--bg);
+  color: var(--text);
+  font: 1rem/1.5 var(--font);
+  -webkit-font-smoothing: antialiased;
 }
 
-input,
-textarea,
-select,
-button {
-  min-height: 44px;
-  font: inherit;
-  font-family: var(--wow-font);
-  color: var(--text);
+h1, h2, h3, h4 { margin: 0; color: var(--heading); font-weight: 700; }
+h2, h3, h4 { font-size: 1rem; line-height: 1.5; }
+
+.icon { display: block; flex: none; width: 24px; height: 24px; }
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
+
+/* ---------- Controls ---------- */
 
 input,
 textarea,
 select {
   width: 100%;
-  border: 1px solid var(--line);
-  background: var(--panel-alt);
+  min-width: 0;
+  min-height: 46px;
+  padding: 10px 14px;
+  border: 1px solid var(--control-edge);
   border-radius: var(--radius);
-  padding: 8px;
+  background: var(--field-bg);
+  color: var(--text);
+  /* Smaller text makes iPhones zoom in. */
+  font: 1rem/1.5 var(--font);
 }
 
-textarea {
-  min-height: 72px;
+:is(input, textarea)::placeholder { color: var(--muted); opacity: 1; }
+textarea { display: block; min-height: 72px; }
+input[type="range"] { padding: 0; border: 0; background: none; accent-color: var(--ice); }
+input[type="checkbox"] {
+  flex: none;
+  width: 23px;
+  height: 23px;
+  min-height: 23px;
+  margin: 0;
+  padding: 0;
+  border: 1.5px solid var(--checkbox-edge);
+  border-radius: 4px;
+  appearance: none;
+  background: var(--bg);
+  cursor: pointer;
+}
+
+input[type="checkbox"]::before {
+  content: "";
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--bg);
+  clip-path: polygon(15% 52%, 25% 42%, 42% 59%, 76% 22%, 86% 32%, 42% 79%);
+  opacity: 0;
+}
+
+input[type="checkbox"]:checked { border-color: var(--gold); background: var(--gold); }
+input[type="checkbox"]:checked::before { opacity: 1; }
+input[type="checkbox"]:disabled { opacity: .6; cursor: default; }
+
+@media (forced-colors: active) {
+  input[type="checkbox"] { appearance: auto; }
 }
 
 button {
-  min-height: var(--button-height);
-  color: var(--wow-text-muted);
-  border: 1px solid var(--button-border);
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px 14px;
+  border: 1px solid var(--control-edge);
+  border-radius: 6px;
   background: var(--button-bg);
-  border-radius: 7px;
-  padding: 4px 9px;
+  color: var(--ice);
+  font: .85rem/1.3 var(--font);
+  overflow-wrap: anywhere;
   cursor: pointer;
-  box-shadow: var(--button-shadow);
-  transition: transform 100ms ease, border-color 150ms ease, color 150ms ease;
+  -webkit-tap-highlight-color: transparent;
 }
 
-button:hover {
-  transform: translateY(-1px);
-  border-color: var(--wow-gold-soft);
-  color: var(--button-hover-text);
-}
+button:hover { border-color: var(--ice); }
+button:active { opacity: .7; }
+button:disabled { opacity: .55; cursor: not-allowed; }
 
-button.active,
-button.ok {
+button.active {
+  border-color: var(--gold);
   background: var(--button-bg-active);
-  color: var(--wow-gold);
-  border-color: var(--wow-gold-soft);
-  box-shadow: inset 0 0 6px rgba(0, 0, 0, 0.7), 0 0 9px rgba(93, 151, 255, 0.55);
+  color: var(--gold);
+  font-weight: 700;
 }
 
-button:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-  transform: none;
+button.danger { color: var(--danger); }
+button.danger:hover { border-color: var(--danger); }
+
+/* Text and icon buttons have no box of their own. */
+.icon-button,
+.tabs button,
+.section-head button,
+.search-back-btn,
+.manage-btn,
+.complete-task-btn,
+.description-toggle,
+.section-toggle,
+.topic-row,
+.topic-choice,
+.note-editor-actions button:not(.button-primary),
+.menu-actions button,
+button.browse-link {
+  border: 0;
+  border-radius: 0;
+  background: none;
 }
 
-button.danger {
-  border-color: color-mix(in srgb, var(--danger) 70%, var(--wow-border-soft));
-  color: var(--danger);
+.icon-button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: var(--heading);
 }
 
+/* The main action on a screen: Add or Save */
 .button-primary {
-  background: var(--button-primary-bg);
-  border: 2px solid var(--button-primary-border);
-  border-radius: 7px;
-  min-height: var(--button-primary-height);
-  padding: 6px 16px;
+  min-height: 46px;
+  padding: 6px 24px;
+  border: 1px solid #315f4c;
+  border-radius: var(--radius);
+  background: #315f4c;
+  color: #fff;
+  font-size: 1rem;
   font-weight: 600;
-  color: var(--button-primary-text);
-  text-shadow: none;
-  box-shadow: 0 0 8px rgba(0, 0, 0, 0.9), inset 0 0 3px rgba(255, 255, 255, 0.2);
+  white-space: nowrap;
 }
 
-.button-primary:active {
-  transform: translateY(1px);
-  box-shadow: 0 0 4px rgba(0, 0, 0, 0.9), inset 0 0 4px rgba(0, 0, 0, 0.3);
+.button-primary:hover { background: #244b39; }
+
+:root[data-theme="wow"] .button-primary {
+  padding: 0 12px;
+  border: 12px solid transparent;
+  border-block-width: 10px;
+  border-image: url("../assets/slim-blue.webp") 24 fill / 12px;
+  border-radius: 0;
+  background: none;
+  /* Paler than other gold text, to be readable on the lightest blue. */
+  color: #fff6da;
+  line-height: 1;
+  text-shadow: 0 1px 2px #000a;
 }
 
-.button-primary:disabled {
-  opacity: 0.5;
-  cursor: default;
+:root[data-theme="wow"] .button-primary:hover { color: #fff; }
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
-:root[data-theme="light"] .app,
-:root[data-theme="light"] .topbar,
-:root[data-theme="light"] .tabs,
-:root[data-theme="light"] .notes-composer,
-:root[data-theme="light"] .sticky-head,
-:root[data-theme="light"] .filter-menu,
-:root[data-theme="light"] .modal,
-:root[data-theme="light"] .card,
-:root[data-theme="light"] .checklist,
-:root[data-theme="light"] .review-grid-wrap,
-:root[data-theme="light"] .stat {
-  background: var(--panel);
-  box-shadow: none;
+:is(input:not([type="checkbox"]), textarea, select):focus-visible {
+  border-color: var(--ice);
+  border-radius: var(--radius);
+  outline-offset: -1px;
 }
 
-:root[data-theme="light"] .app {
-  border: 1px solid var(--line);
+@keyframes rise {
+  from { transform: translateY(100%); }
 }
 
-:root[data-theme="light"] .tabs button.active {
-  box-shadow: none;
-  background: var(--button-bg-active);
-}
-
-:root[data-theme="light"] * {
-  text-shadow: none !important;
-}
-
-:root[data-theme="light"] button.active,
-:root[data-theme="light"] button.ok,
-:root[data-theme="light"] .button-primary {
-  box-shadow: none;
-}
-:root[data-theme="light"] button:hover { transform: none; background: var(--button-bg-active); }
-:root[data-theme="light"] .button-primary:hover { background: #244b39; color: white; }
-:root[data-theme="light"] .app::before { display: none; }
-
-@keyframes fade-in {
-  from {
-    opacity: 0;
-    transform: translateY(3px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
   }
 }

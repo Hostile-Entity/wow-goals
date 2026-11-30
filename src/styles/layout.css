@@ -1,209 +1,209 @@
+/* The frame around every screen: frost, header, toolbar, note box and tabs. */
+
 .loading {
-  min-height: 100vh;
   display: grid;
   place-items: center;
+  min-height: 100vh;
+  padding: 20px;
   color: var(--muted);
 }
 
 .app {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
   max-width: 760px;
-  margin: 0 auto;
   height: 100vh;
   height: 100dvh;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  margin: 0 auto;
   overflow: hidden;
-  padding: 3px;
-  border-radius: 14px;
-  position: relative;
-  background: radial-gradient(circle at top, rgba(72, 115, 164, 0.35) 0, transparent 60%), linear-gradient(#05060a, #05060a);
-  box-shadow: 0 0 20px rgba(0, 0, 0, 0.9), 0 0 40px rgba(0, 0, 0, 0.95);
-  border: 2px solid rgba(15, 21, 33, 0.8);
 }
 
-.app::before {
+/* Frost is only clear behind the header. It fades out behind the content. */
+:root[data-theme="wow"] :is(.app, .log-view-page, dialog.entity-editor, dialog.entity-detail)::before {
+  content: "";
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  background: url("../assets/frostglass.webp") 50% 0 / 100% 100%;
+  opacity: .62;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(#000 70px, #0007 190px, #0002 480px, #0000 720px);
+  mask-image: linear-gradient(#000 70px, #0007 190px, #0002 480px, #0000 720px);
+}
+
+:root[data-theme="wow"] :is(dialog.entity-editor, dialog.entity-detail)::before {
+  position: absolute;
+  opacity: .5;
+}
+
+@media (min-width: 600px) {
+  :root[data-theme="wow"] :is(.app, .log-view-page, dialog.entity-editor, dialog.entity-detail)::before {
+    background-size: cover;
+    opacity: .4; /* Larger than on a phone, so it needs to be quieter. */
+  }
+}
+
+/* ---------- Header ---------- */
+
+.topbar {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 14px;
+  padding: max(14px, env(safe-area-inset-top)) 10px 4px var(--page-inline);
+}
+
+.topbar-text { flex: 1; min-width: 0; }
+
+.topbar h1 {
+  color: var(--title);
+  font-size: 1.25rem;
+  line-height: 1.4;
+  letter-spacing: -.035em;
+  overflow-wrap: anywhere;
+  text-shadow: var(--text-shadow);
+}
+
+.topbar-text.topic-tone h1 { display: flex; gap: 8px; }
+.topbar h1 .ribbon { height: 18px; margin-top: 5px; }
+.topbar h1 span { min-width: 0; }
+.topbar p { margin: 0; color: var(--description); font-size: .85rem; text-shadow: var(--text-shadow); }
+.topbar-actions { display: flex; margin-top: 3px; }
+
+.portrait {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: var(--portrait-bg);
+  color: var(--portrait-ink);
+}
+
+:root[data-theme="wow"] .portrait { box-shadow: 0 5px 14px #0007; }
+:root[data-theme="wow"] .portrait::after {
   content: "";
   position: absolute;
-  inset: 2px;
-  border-radius: 10px;
-  border: 1px solid rgba(131, 182, 230, 0.42);
-  pointer-events: none;
+  inset: -1px;
+  background: url("../assets/ring-fine.webp") 0 0 / 100% 100%;
 }
+
+.app > .action-error { flex: none; margin: 8px var(--page-inline); }
+
+/* ---------- Toolbar and content ---------- */
+
+.screen { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+
+.section-head {
+  position: relative;
+  z-index: 2; /* Menus open over the content. */
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 12px;
+  min-height: 44px;
+  padding: 0 var(--page-inline);
+  color: var(--muted);
+  font-size: .85rem;
+}
+
+.section-head button:not(.filter-menu button) {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 48px;
+  padding: 0;
+}
+
+.section-head > :last-child:is(button) { justify-content: flex-end; }
+.section-head .icon { width: 18px; height: 18px; }
 
 .main {
-  padding: 0 12px 12px;
+  flex: 1;
+  min-height: 0;
+  padding: 0 var(--page-inline) 34px;
+  overflow: hidden auto;
+  /* Keep focused items clear of the fade at the bottom. */
+  scroll-padding: 8px 0 34px;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 26px), #0000);
+  mask-image: linear-gradient(#000 calc(100% - 26px), #0000);
+}
+
+.main::-webkit-scrollbar { display: none; }
+
+.more-tabs {
   display: grid;
-  gap: 12px;
-  overflow-y: auto;
-  padding-bottom: calc(var(--tabs-height) + env(safe-area-inset-bottom) + 12px);
-}
-
-.app.notes-mode .main {
-  padding-bottom: calc(var(--tabs-height) + var(--notes-composer-live-height) + env(safe-area-inset-bottom) + 12px);
-}
-
-.app.notes-mode.keyboard-open .main {
-  padding-bottom: calc(var(--notes-composer-live-height) + env(safe-area-inset-bottom) + 12px);
-}
-
-.row {
-  display: grid;
-  grid-template-columns: 1fr auto;
+  flex: none;
+  grid-template-columns: repeat(2, 1fr);
   gap: 8px;
-  margin-bottom: 8px;
+  margin: 8px var(--page-inline);
 }
 
-.section-head,
-.section-subhead {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
+/* ---------- Note box ---------- */
+
+.notes-composer {
+  flex: none;
+  padding: 4px var(--page-inline) 10px;
 }
 
-.sticky-head {
-  position: sticky;
-  top: 0;
-  z-index: 9;
-  min-height: 40px;
-  padding: 4px 12px;
-  margin: 0 -12px 8px;
-  border: 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--wow-border-soft) 75%, transparent);
-  border-radius: 0;
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--wow-bg-mid) 94%, transparent) 0%,
-    color-mix(in srgb, #04070d 88%, transparent) 100%
-  );
-  backdrop-filter: blur(8px);
-  box-shadow: 0 8px 14px rgba(3, 8, 12, 0.42);
+.notes-composer .row { align-items: end; gap: 12px; margin: 0; }
+.notes-composer textarea { min-height: 46px; line-height: 24px; resize: none; }
+.notes-composer textarea:focus-visible { outline: 0; box-shadow: 0 0 0 1px var(--ice); }
+
+.app.notes-mode.keyboard-open .tabs { display: none; }
+.app.notes-mode.keyboard-open .notes-composer {
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
 }
 
-.sticky-head > h2,
-.sticky-head > h3 {
-  margin: 0;
-  font-size: 0.88rem;
-  line-height: 1.1;
-}
-
-.sticky-head > button {
-  border-color: color-mix(in srgb, var(--wow-border) 40%, var(--wow-border-soft));
-}
-
-.section-head .filter-wrap,
-.section-subhead .filter-wrap {
-  margin-top: 0;
-}
-
-.sticky-head .filter-wrap {
-  display: flex;
-  align-items: center;
-}
-
-h1,
-h2,
-h3 {
-  margin: 0;
-}
-
-h1 {
-  font-size: 1.1rem;
-  letter-spacing: 0.02em;
-}
-
-h2 {
-  font-size: 0.96rem;
-  margin-bottom: 8px;
-}
-
-h3 {
-  font-size: 0.85rem;
-  margin: 12px 0 8px;
-  color: var(--muted);
-}
-
-.section-subhead h3 {
-  margin: 0;
-}
+/* ---------- Navigation ---------- */
 
 .tabs {
-  position: fixed;
-  bottom: 0;
-  left: 0;
-  width: 100%;
-  height: calc(var(--tabs-height) + env(safe-area-inset-bottom));
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 2px;
-  background: linear-gradient(180deg, #121623 0, #05060a 100%);
-  border-top: 1px solid rgba(0, 0, 0, 0.9);
-  padding: 0 0 env(safe-area-inset-bottom);
-  z-index: 11;
+  display: flex;
+  flex: none;
+  padding: 4px 12px calc(6px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
 }
 
 .tabs button {
-  font-size: 0.74rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  display: grid;
+  flex: 1 1 0;
+  align-content: center;
+  justify-items: center;
+  gap: 4px;
+  min-height: 50px;
+  padding: 0;
   color: var(--muted);
-  background: transparent;
-  border: none;
-  border-right: 1px solid rgba(0, 0, 0, 0.7);
-  border-radius: 0;
-  box-shadow: none;
-  padding: 7px 2px;
+  line-height: 1.1;
+  overflow-wrap: normal;
 }
 
-.tabs button:last-child {
-  border-right: none;
+.tabs button.active { color: var(--gold); font-weight: 700; }
+:root[data-theme="wow"] .tabs button.active .icon { filter: drop-shadow(0 0 7px #4cc4f5); }
+
+/* Verdana is wide, so the labels need all of a small phone's width. */
+@media (max-width: 374px) {
+  .tabs { padding-inline: 2px; }
+  .tabs button { font-size: .75rem; }
 }
 
-.tabs button:last-child.active {
-  border-right: none;
-}
+/* ---------- Notices ----------
+   Above the tabs and the note box, and always within reach. */
 
-.tabs button.active {
-  color: var(--wow-gold);
-  font-weight: 700;
-  background:
-    radial-gradient(circle at top, rgba(89, 132, 192, 0.4) 0, transparent 60%),
-    linear-gradient(180deg, #1a2233 0, #070910 100%);
-  border-right: 1px solid rgba(0, 0, 0, 0.7);
-  box-shadow: inset 0 0 6px rgba(0, 0, 0, 0.7), 0 0 8px rgba(93, 151, 255, 0.55);
-  border-bottom: 2px solid var(--wow-gold);
-}
-
-.notes-composer {
-  position: fixed;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(760px, 100%);
-  padding: 6px 10px;
-  bottom: calc(var(--tabs-height) + env(safe-area-inset-bottom));
-  background: linear-gradient(180deg, #111826 0%, #090d14 100%);
-  border-top: 1px solid color-mix(in srgb, var(--wow-border-soft) 70%, #111);
-  z-index: 12;
-}
-
-.app.notes-mode.keyboard-open .tabs {
-  display: none;
-}
-
-.app.notes-mode.keyboard-open .notes-composer {
-  bottom: env(safe-area-inset-bottom);
-}
-
-/* Fixed above the tabs (and the note box), and always within reach. */
 .bottom-notices {
   position: fixed;
-  left: 50%;
+  z-index: 13;
   bottom: calc(var(--tabs-height) + env(safe-area-inset-bottom) + var(--notice-offset, 0px) + 8px);
-  transform: translateX(-50%);
-  width: min(720px, calc(100% - 20px));
+  left: 50%;
   display: grid;
   gap: var(--space-list);
-  z-index: 13;
+  width: min(720px, calc(100% - 2 * var(--page-inline)));
+  transform: translateX(-50%);
 }
 
 .bottom-notices > section {
@@ -211,19 +211,17 @@ h3 {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-heading) 10px;
-  padding: 8px var(--space-card-inline);
-  border: 1px solid var(--wow-border);
+  gap: 6px 10px;
+  padding: 8px 8px 8px 14px;
+  border: 1px solid var(--card-edge);
   border-radius: var(--radius);
+  background: var(--raised);
+  box-shadow: 0 3px 14px #0006;
   color: var(--text);
-  background: var(--panel);
-  box-shadow: var(--wow-shadow-strong);
 }
 
-.bottom-notices button { padding-inline: 7px; font-size: .8rem; }
-
 .bottom-notices p {
-  flex: 1 1 160px;
+  flex: 1 1 140px;
   min-width: 0;
   margin: 0;
   font-size: .85rem;
@@ -231,71 +229,49 @@ h3 {
 }
 
 .bottom-notices .action-error { flex-basis: 100%; }
-.undo-notice .undo-btn { color: var(--accent-2); border-color: var(--wow-border); font-weight: 700; }
+.undo-notice .undo-btn { font-weight: 700; }
 .app.notes-mode { --notice-offset: var(--notes-composer-live-height); }
 .app.notes-mode.keyboard-open { --notice-offset: calc(var(--notes-composer-live-height) - var(--tabs-height)); }
 .app.search-mode .bottom-notices { bottom: calc(env(safe-area-inset-bottom) + 8px); }
 /* Let the last item scroll clear of the notices. */
 .app.has-notice .main::after { content: ""; display: block; height: 120px; }
 
-.notes-composer .row {
-  margin-bottom: 0;
-  align-items: end;
-}
+/* ---------- Desktop: the tabs become a side menu ---------- */
 
-.notes-composer textarea {
-  min-height: 44px;
-  resize: none;
-  font-size: 16px;
-  line-height: 22px;
-  padding: 10px 12px;
-}
-
-.notes-composer button {
-  height: 38px;
-}
-
-@media (max-width: 680px) {
-  .stats {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* A wider canvas on desktop; the same five destinations remain unchanged. */
-.main { display: block; padding: 0 20px calc(var(--tabs-height) + 20px); }
-.main > .action-error { margin-bottom: var(--space-section); }
-.sticky-head { top: 0; padding: 8px 20px; margin: 0 -20px var(--space-section); }
-h2 { font-size: 1.5rem; letter-spacing: -.035em; margin-bottom: var(--space-section); }
-h3 { font-size: 1rem; margin: var(--space-section) 0 var(--space-heading); }
-.sticky-head > h2, .sticky-head > h3 { font-size: 1.25rem; line-height: 1.4; }
-.tabs { max-width: 760px; left: 50%; transform: translateX(-50%); }
-.tabs button { min-height: var(--button-height); text-transform: none; letter-spacing: 0; font-size: .85rem; }
-.notes-composer { padding: 12px 16px; }
-.notes-composer button { height: var(--button-primary-height); margin-bottom: 2px; }
-:root[data-theme="light"] .app { border: 0; border-radius: 0; }
-:root[data-theme="light"] .sticky-head { background: var(--panel); box-shadow: none; backdrop-filter: none; border-color: var(--line); }
-:root[data-theme="light"] .tabs { border-top: 1px solid var(--line); padding: 6px 8px; gap: 4px; }
-:root[data-theme="light"] .tabs button { border: 0; border-radius: 8px; }
-:root[data-theme="light"] .tabs button.active { border: 0; background: var(--button-bg-active); }
-:root[data-theme="light"] .notes-composer { border-color: var(--line); }
 @media (min-width: 1000px) {
-  .app { max-width: 1200px; padding: 0 0 0 180px; }
-  .main { padding: 0 36px 28px; }
-  .sticky-head { top: 0; margin: 0 -36px var(--space-section); padding: 8px 36px; }
-  .tabs { left: max(0px, calc((100vw - 1200px) / 2)); transform: none; width: 180px; height: 100dvh; top: 0; bottom: auto; display: flex; flex-direction: column; padding: 100px 14px 20px; gap: 8px; border: 0; border-right: 1px solid var(--line); }
-  .tabs button { text-align: left; padding: 6px 16px; border-right: 0; border-radius: 8px; }
-  :root[data-theme="light"] .tabs { border-top: 0; border-right: 1px solid var(--line); padding: 100px 14px 20px; }
-  .notes-composer { width: min(1020px, calc(100% - 180px)); left: calc(50% + 90px); bottom: 0; padding: 16px 36px; }
-  .app.notes-mode .main { padding-bottom: calc(var(--notes-composer-live-height) + 24px); }
-  .bottom-notices { left: calc(50% + 90px); width: min(720px, calc(100% - 220px)); bottom: calc(var(--notice-offset, 0px) + 12px); }
+  :root { --page-inline: 36px; }
+  .app { max-width: 1200px; padding-left: 180px; }
+  .topbar { padding-right: 26px; }
+  .main { scrollbar-width: thin; scrollbar-color: var(--control-edge) transparent; }
+
+  .tabs {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: max(0px, calc((100vw - 1200px) / 2));
+    flex-direction: column;
+    gap: 4px;
+    width: 180px;
+    padding: 90px 14px 20px;
+    border: 0;
+    border-right: 1px solid var(--line);
+  }
+
+  .tabs button {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 12px;
+    padding: 0 14px;
+  }
+
+  .notes-composer { padding-bottom: 20px; }
+  .bottom-notices {
+    bottom: calc(var(--notice-offset, 0px) + 12px);
+    left: calc(50% + 90px);
+    width: min(720px, calc(100% - 220px));
+  }
   .app.notes-mode.keyboard-open { --notice-offset: var(--notes-composer-live-height); }
-  .app.search-mode .bottom-notices { left: 50%; }
   .app.search-mode { padding-left: 0; }
+  .app.search-mode .bottom-notices { left: 50%; }
 }
-@media (max-width: 420px) {
-  .main { padding-left: 14px; padding-right: 14px; }
-  .sticky-head { margin-left: -14px; margin-right: -14px; padding-left: 14px; padding-right: 14px; }
-}
-/* Long topic names wrap instead of pushing the buttons off the screen. */
-.sticky-head > button { flex-shrink: 0; }
-.library-head > h2 { flex: 1; min-width: 0; overflow-wrap: anywhere; }

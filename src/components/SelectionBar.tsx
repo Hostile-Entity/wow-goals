@@ -14,7 +14,9 @@ export function SelectionBar({ app, recent, selection, available }: {
   const [choosing, setChoosing] = useState(false);
   const count = selection.selected.size;
   if (!selection.active)
-    return available ? <button className="filter-btn" onClick={selection.start}>Select notes</button> : null;
+    return available ? (
+      <button className="filter-btn" aria-label="Select notes" onClick={selection.start}>Select</button>
+    ) : null;
   return (
     <div className="selection-bar">
       <span className="meta" role="status">{count} selected</span>

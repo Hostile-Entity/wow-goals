@@ -1,3 +1,4 @@
+import { Icon } from "./Icon";
 import { FilterKey, StatusFilter } from "../state/useAppData";
 import { filterLabel, filterOptions } from "../state/lifecycle";
 
@@ -25,6 +26,7 @@ export function FilterControl({
         aria-controls={`filters-${filterKey}`}
       >
         View: {filterLabel(filterKey, current)}
+        <Icon name="down" />
       </button>
       {isOpen && (
         <div className="filter-menu" id={`filters-${filterKey}`}>

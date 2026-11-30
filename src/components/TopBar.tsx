@@ -1,19 +1,35 @@
+import { Tab } from "../state/useAppData";
+import { Icon, Ribbon } from "./Icon";
+
 interface TopBarProps {
-  logicalDay: string;
+  tab: Tab;
+  title: string;
+  subtitle: string;
+  /** Adds the topic's ribbon to its page. */
+  topicTone?: string;
   onOpenSearch(): void;
   onOpenSettings(): void;
 }
 
-export function TopBar({ logicalDay, onOpenSearch, onOpenSettings }: TopBarProps) {
+export function TopBar({ tab, title, subtitle, topicTone, onOpenSearch, onOpenSettings }: TopBarProps) {
   return (
     <header className="topbar">
-      <div className="meta">{logicalDay}</div>
+      <span className="portrait"><Icon name={tab} /></span>
+      <div className={`topbar-text ${topicTone ?? ""}`}>
+        <h1>{topicTone && <Ribbon />}<span>{title}</span></h1>
+        <p>{subtitle}</p>
+      </div>
       <div className="topbar-actions">
-        <button className="settings-btn" onClick={onOpenSearch}>
-          Search
+        <button className="icon-button" onClick={onOpenSearch} aria-label="Search" title="Search">
+          <Icon name="search" />
         </button>
-        <button className="settings-btn" onClick={onOpenSettings} aria-label="Open app settings">
-          Settings
+        <button
+          className="icon-button"
+          onClick={onOpenSettings}
+          aria-label="Open app settings"
+          title="Settings"
+        >
+          <Icon name="settings" />
         </button>
       </div>
     </header>

@@ -5,7 +5,7 @@ export function applyTheme(theme: AppSettings["theme"]) {
   document.documentElement.dataset.theme = theme;
   document.querySelector('meta[name="theme-color"]')?.setAttribute(
     "content",
-    theme === "wow" ? "#05070b" : "#f5f7f6",
+    theme === "wow" ? "#070c14" : "#f5f7f6",
   );
   try {
     localStorage.setItem("wowgoals-theme", theme);

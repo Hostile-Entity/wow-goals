@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Topic } from "../types";
 import { cleanTopicName, topicKey } from "../state/topicNames";
-import { TopicChips } from "./TopicChips";
+import { topicTone } from "../state/topicColors";
+import { Icon, Ribbon } from "./Icon";
 import { TopicNameInput } from "./TopicNameInput";
+import { useScrollEdges } from "./useScrollEdges";
 
 export interface TopicChoice {
   topicIds: string[];
@@ -22,67 +24,131 @@ export function addTypedTopic(choice: TopicChoice, topics: Topic[]): TopicChoice
   return { ...choice, typed: "", newTopics: known ? choice.newTopics : [...choice.newTopics, name] };
 }
 
-/** Nothing is saved until the note is, so canceling leaves no unused topics. */
-export function TopicPicker({ topics, recent, value, onChange }: {
+function TopicButton({ name, tone = "", selected, onPress }: {
+  name: string;
+  tone?: string;
+  selected: boolean;
+  onPress(): void;
+}) {
+  return (
+    <button
+      type="button"
+      className={`topic-choice ${tone}`}
+      aria-pressed={selected}
+      data-topic={topicKey(name)}
+      onClick={onPress}
+    >
+      <Ribbon />
+      {selected && <Icon name="check" />}
+      <span className="topic-choice-name">{name}</span>
+    </button>
+  );
+}
+
+/**
+ * One line of topics that scrolls sideways. Nothing is saved until the note is,
+ * so canceling leaves no unused topics.
+ */
+export function TopicPicker({ topics, recent, value, disabled, onChange }: {
   topics: Topic[];
-  /** Offer only these, on one line. Other topics can be added by name. */
+  /** Offer only these. Other topics can be added by name. */
   recent: Topic[];
   value: TopicChoice;
+  disabled: boolean;
   onChange(value: TopicChoice): void;
 }) {
-  const add = () => onChange(addTypedTopic(value, topics));
+  const inputId = useId();
+  const lineRef = useRef<HTMLDivElement>(null);
+  const [typing, setTyping] = useState(false);
+  const [added, setAdded] = useState<{ key: string } | null>(null);
+  useScrollEdges(lineRef);
+  // The note's own topics come first, where they can be seen. They stay there
+  // when turned off, and topics turned on now don't move either.
   const [savedIds] = useState(value.topicIds);
   const others = topics.filter((topic) => !recent.includes(topic));
+  const isSaved = ({ id }: Topic) => savedIds.includes(id);
+  const shown = [
+    ...others.filter(isSaved),
+    ...others.filter((topic) => !isSaved(topic) && value.topicIds.includes(topic.id)),
+    ...recent.filter(isSaved),
+    ...recent.filter((topic) => !isSaved(topic)),
+  ];
+
+  // Show where a typed topic went.
+  useEffect(() => {
+    if (!added) return;
+    [...lineRef.current?.querySelectorAll<HTMLElement>("[data-topic]") ?? []]
+      .find((button) => button.dataset.topic === added.key)
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [added]);
+
+  function add() {
+    const key = topicKey(cleanTopicName(value.typed));
+    if (!key) return;
+    onChange(addTypedTopic(value, topics));
+    setAdded({ key });
+  }
   const toggle = (id: string) => onChange({
     ...value,
     topicIds: value.topicIds.includes(id)
       ? value.topicIds.filter((topicId) => topicId !== id)
       : [...value.topicIds, id],
   });
+
   return (
-    <fieldset className="editor-group topic-picker">
-      <legend>Topics</legend>
-      {value.newTopics.length > 0 && (
-        <div className="topic-chips">
-          {value.newTopics.map((name) => (
-            <button
-              key={name}
-              type="button"
-              className="active"
-              aria-pressed="true"
-              onClick={() => onChange({
-                ...value, newTopics: value.newTopics.filter((topic) => topic !== name),
-              })}
-            >
-              <span aria-hidden="true">✓ </span>{name}
-            </button>
-          ))}
-        </div>
-      )}
-      {/* Show the note's other topics, and keep its saved ones here if they are turned off. */}
-      <TopicChips
-        topics={others.filter(({ id }) => value.topicIds.includes(id) || savedIds.includes(id))}
-        selectedIds={value.topicIds}
-        onPress={toggle}
-      />
-      <TopicChips
-        topics={recent}
-        oneLine
-        selectedIds={value.topicIds}
-        onPress={toggle}
-      />
-      <div className="row">
-        <TopicNameInput
-          value={value.typed}
-          others={others}
-          onChange={(typed) => onChange({ ...value, typed })}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-            event.preventDefault(); // Add the topic instead of saving the note.
-            add();
+    <fieldset className="topic-picker" disabled={disabled}>
+      <legend className="visually-hidden">Topics</legend>
+      <div className="topic-line" ref={lineRef}>
+        {value.newTopics.map((name) => (
+          <TopicButton
+            key={name}
+            name={name}
+            selected
+            onPress={() => onChange({
+              ...value, newTopics: value.newTopics.filter((topic) => topic !== name),
+            })}
+          />
+        ))}
+        {shown.map((topic) => (
+          <TopicButton
+            key={topic.id}
+            name={topic.name}
+            tone={topicTone(topic)}
+            selected={value.topicIds.includes(topic.id)}
+            onPress={() => toggle(topic.id)}
+          />
+        ))}
+        <button
+          type="button"
+          className="topic-choice topic-other"
+          aria-expanded={typing}
+          aria-controls={inputId}
+          onClick={() => {
+            // Saving includes a typed topic, so show it instead of hiding it.
+            if (typing) add();
+            setTyping(!typing);
           }}
-        />
-        <button type="button" disabled={!value.typed.trim()} onClick={add}>Add topic</button>
+        >
+          <Icon name="plus" />Other
+        </button>
+      </div>
+      <div className="topic-entry" id={inputId} hidden={!typing}>
+        {typing && (
+          <>
+            <TopicNameInput
+              autoFocus
+              value={value.typed}
+              others={others}
+              onChange={(typed) => onChange({ ...value, typed })}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                event.preventDefault(); // Add the topic instead of saving the note.
+                add();
+              }}
+            />
+            <button type="button" disabled={!value.typed.trim()} onClick={add}>Add topic</button>
+          </>
+        )}
       </div>
     </fieldset>
   );

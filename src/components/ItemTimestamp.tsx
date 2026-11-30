@@ -1,19 +1,15 @@
+import { itemDate } from "../state/dates";
 import { BaseEntity } from "../types";
 
-const cardDate = new Intl.DateTimeFormat(undefined, {
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
-
-export function ItemTimestamp({ entity }: { entity: BaseEntity }) {
-  const updated = entity.createdAt !== entity.updatedAt;
-  const at = updated ? entity.updatedAt : entity.createdAt;
-  const date = new Date(at);
-  const label = Number.isFinite(date.getTime()) ? cardDate.format(date) : at;
+export function ItemTimestamp({ entity, logicalDay, dayStartHour }: {
+  entity: BaseEntity;
+  logicalDay: string;
+  dayStartHour: number;
+}) {
+  const { at, edited, label } = itemDate(entity, logicalDay, dayStartHour);
   return (
-    <div className="meta-row item-timestamp">
-      {updated ? "Updated" : "Created"} <time dateTime={at}>{label}</time>
+    <div className="item-timestamp">
+      {edited && "Edited "}<time dateTime={at}>{label}</time>
     </div>
   );
 }

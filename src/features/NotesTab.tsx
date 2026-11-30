@@ -1,7 +1,9 @@
 import { AppData } from "../state/useAppData";
 import { useSelection } from "../state/useSelection";
 import { Note } from "../types";
+import { formatFullDay } from "../state/dates";
 import { NotesList } from "../components/NotesList";
+import { Screen } from "../components/Screen";
 import { SelectionBar } from "../components/SelectionBar";
 
 export function NotesTab({ app, onManage, ensureVisibleItemId }: {
@@ -11,9 +13,9 @@ export function NotesTab({ app, onManage, ensureVisibleItemId }: {
 }) {
   const selection = useSelection(app.inboxNotes);
   return (
-    <section>
-      <div className="section-head sticky-head">
-        <h2>Inbox</h2>
+    <Screen toolbar={
+      <div className="section-head">
+        {!selection.active && <span>{formatFullDay(app.logicalDay)}</span>}
         <SelectionBar
           app={app}
           recent={app.recentTopics}
@@ -21,6 +23,7 @@ export function NotesTab({ app, onManage, ensureVisibleItemId }: {
           available={app.inboxNotes.length > 0}
         />
       </div>
+    }>
       <NotesList
         app={app}
         notes={app.inboxNotes}
@@ -29,6 +32,6 @@ export function NotesTab({ app, onManage, ensureVisibleItemId }: {
         ensureVisibleItemId={ensureVisibleItemId}
         onManage={onManage}
       />
-    </section>
+    </Screen>
   );
 }

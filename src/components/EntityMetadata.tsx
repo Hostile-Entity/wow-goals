@@ -1,5 +1,5 @@
 import { BaseEntity } from "../types";
-import { formatDateTime } from "../state/useAppData";
+import { formatDateTime } from "../state/dates";
 
 export function EntityMetadata({ entity }: { entity: BaseEntity }) {
   return <details className="entity-metadata">

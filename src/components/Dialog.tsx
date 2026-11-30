@@ -1,8 +1,10 @@
 import { ReactNode, RefObject, useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
+import { Icon } from "./Icon";
 
 export function Dialog({
   title,
+  header,
   children,
   close,
   dirty = false,
@@ -12,6 +14,8 @@ export function Dialog({
   initialFocus,
 }: {
   title: string;
+  /** Shown instead of the title, which still names the dialog. */
+  header?: ReactNode;
   children: ReactNode;
   close(): void;
   dirty?: boolean;
@@ -22,6 +26,7 @@ export function Dialog({
   initialFocus?: RefObject<HTMLInputElement>;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const closeRef = useRef(() => {});
   closeRef.current = () => {
@@ -54,8 +59,13 @@ export function Dialog({
     ref.current?.showModal();
     // React's autoFocus runs before the dialog opens, and opening it moves focus.
     const field = initialFocus?.current;
-    field?.focus();
-    field?.setSelectionRange(field.value.length, field.value.length);
+    if (field) {
+      field.focus();
+      field.setSelectionRange(field.value.length, field.value.length);
+    } else {
+      // Never a field, which would open the phone keyboard.
+      closeButtonRef.current?.focus();
+    }
     return () => {
       ref.current?.close();
       if (previous?.isConnected) previous.focus();
@@ -112,13 +122,17 @@ export function Dialog({
       }}
     >
       <div className="card-top">
-        <h3 id={titleId}>{title}</h3>
+        <h3 id={titleId} className={header ? "visually-hidden" : undefined}>{title}</h3>
+        {header}
         <button
+          ref={closeButtonRef}
           type="button"
+          className="icon-button dialog-close"
+          aria-label="Close"
           disabled={busy}
           onClick={() => closeRef.current()}
         >
-          Close
+          <Icon name="close" />
         </button>
       </div>
       <div className="modal-body">{children}</div>

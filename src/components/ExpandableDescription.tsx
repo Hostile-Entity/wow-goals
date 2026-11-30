@@ -54,8 +54,8 @@ export function ExpandableDescription({
   return (
     <div
       ref={rootRef}
-      className={`${className} expandable-description`}
-      style={{ "--description-preview-height": `${previewLines}lh` } as CSSProperties}
+      className={`${className} expandable-description${overflows ? " has-toggle" : ""}`}
+      style={{ "--preview-lines": previewLines } as CSSProperties}
     >
       <div
         id={id}
@@ -73,8 +73,10 @@ export function ExpandableDescription({
           aria-controls={id}
           onClick={toggle}
         >
-          {expanded ? "Show less" : "Show more"}
-          {" "}<span aria-hidden="true">{expanded ? "↑" : "↓"}</span>
+          <span>
+            {expanded ? "Show less" : "Show more"}
+            {" "}<span aria-hidden="true">{expanded ? "↑" : "↓"}</span>
+          </span>
         </button>
       )}
     </div>

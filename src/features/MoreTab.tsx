@@ -7,7 +7,10 @@ import {
 } from "../state/useAppData";
 import { EntityType, Goal } from "../types";
 import { isOpen } from "../state/lifecycle";
+import { Icon } from "../components/Icon";
 import { ItemCard } from "../components/ItemCard";
+import { ItemTimestamp } from "../components/ItemTimestamp";
+import { Screen } from "../components/Screen";
 
 const ReviewTab = lazy(() => import("./ReviewTab").then(({ ReviewTab }) => ({ default: ReviewTab })));
 
@@ -79,7 +82,7 @@ export function MoreTab({
     return map;
   }, [tasks]);
   return (
-    <section>
+    <Screen key={moreTab} toolbar={<>
       <div className="more-tabs">
         {[
           ["review", "Review"],
@@ -88,6 +91,7 @@ export function MoreTab({
           <button
             key={id}
             className={moreTab === id ? "active" : ""}
+            aria-pressed={moreTab === id}
             onClick={() => setMoreTab(id as MoreTabId)}
           >
             {label}
@@ -95,11 +99,13 @@ export function MoreTab({
         ))}
       </div>
       {moreTab === "goals" && (
-        <>
-          <div className="section-subhead sticky-head">
-            <button onClick={onCreateGoal}>+ Goal</button>
-            {renderFilterControl("goals")}
-          </div>
+        <div className="section-head">
+          {renderFilterControl("goals")}
+          <button onClick={onCreateGoal}><Icon name="plus" />New goal</button>
+        </div>
+      )}
+    </>}>
+      {moreTab === "goals" && (
           <div className="cards">
             {filteredGoals.map((goal) => {
               const pMetric = primaryMetric(goal);
@@ -117,10 +123,21 @@ export function MoreTab({
                   entity={goal}
                   className={cardToneClass}
                   actions={
-                    <button className="manage-btn" onClick={() => onManageGoal(goal)}>Open</button>
+                    <button className="manage-btn" onClick={() => onManageGoal(goal)}><span>Open</span></button>
                   }
+                  title={goal.title}
+                  details={
+                    <>
+                      <span>
+                        open linked:{" "}
+                        {linkedProjectCountByGoal.get(goal.id) ?? 0} projects,{" "}
+                        {linkedTaskCountByGoal.get(goal.id) ?? 0} tasks
+                      </span>
+                      {showStatus && <span>{statusLabel(goal)}</span>}
+                    </>
+                  }
+                  date={<ItemTimestamp entity={goal} logicalDay={logicalDay} dayStartHour={dayStartHour} />}
                 >
-                  <div className="title entity-title">{goal.title}</div>
                   <div className="goal-metric-stack">
                     {[pMetric].map((metric) => {
                       const progress =
@@ -145,23 +162,10 @@ export function MoreTab({
                       );
                     })}
                   </div>
-                  <div className="card-footer-left">
-                    {showStatus && (
-                      <div className="tags entity-status entity-footer-meta">
-                        {statusLabel(goal)}
-                      </div>
-                    )}
-                    <div className="tags entity-summary entity-footer-meta">
-                      open linked:{" "}
-                      {linkedProjectCountByGoal.get(goal.id) ?? 0} projects,{" "}
-                      {linkedTaskCountByGoal.get(goal.id) ?? 0} tasks
-                    </div>
-                  </div>
                 </ItemCard>
               );
             })}
           </div>
-        </>
       )}
 
       {moreTab === "review" && (
@@ -188,6 +192,6 @@ export function MoreTab({
           </Suspense>
         </>
       )}
-    </section>
+    </Screen>
   );
 }

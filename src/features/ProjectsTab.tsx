@@ -1,10 +1,16 @@
-import { useMemo } from "react";
+import { ReactNode, useMemo } from "react";
 import { AppData, formatDueLabel, getStatusBucket } from "../state/useAppData";
 import { Project } from "../types";
+import { Icon } from "../components/Icon";
 import { ItemCard } from "../components/ItemCard";
+import { ItemTimestamp } from "../components/ItemTimestamp";
+import { Screen } from "../components/Screen";
 import { ProjectNextTask } from "../components/ProjectNextTask";
 
 interface Props {
+  filterControl: ReactNode;
+  onCreate(): void;
+  dayStartHour: number;
   filteredProjects: AppData["filteredProjects"];
   goals: AppData["state"]["goals"];
   logicalDay: string;
@@ -15,6 +21,9 @@ interface Props {
   onManage(project: Project): void;
 }
 export function ProjectsTab({
+  filterControl,
+  onCreate,
+  dayStartHour,
   filteredProjects,
   goals,
   logicalDay,
@@ -29,6 +38,12 @@ export function ProjectsTab({
     [goals],
   );
   return (
+    <Screen toolbar={
+      <div className="section-head">
+        {filterControl}
+        <button onClick={onCreate}><Icon name="plus" />New project</button>
+      </div>
+    }>
     <div className="cards">
       {!filteredProjects.length && (
         <p className="meta">
@@ -38,10 +53,6 @@ export function ProjectsTab({
       )}
       {filteredProjects.map((project) => {
         const bucket = getStatusBucket(project);
-        const details = [
-          project.deadline && formatDueLabel(project.deadline, logicalDay),
-          project.goalId && (goalById.get(project.goalId) ?? "Unknown goal"),
-        ].filter(Boolean).join(" · ");
         return (
           <ItemCard
             key={project.id}
@@ -49,29 +60,28 @@ export function ProjectsTab({
             entity={project}
             className={bucket === "in_progress" ? "is-in-progress" : bucket !== "active" ? "is-dimmed" : ""}
             actions={
-              <button className="manage-btn" onClick={() => onManage(project)}>Open</button>
+              <button className="manage-btn" onClick={() => onManage(project)}><span>Open</span></button>
             }
+            title={project.title}
+            details={(showStatus || project.deadline || project.goalId) && (
+              <>
+                {project.deadline && <span>{formatDueLabel(project.deadline, logicalDay)}</span>}
+                {project.goalId && <span>{goalById.get(project.goalId) ?? "Unknown goal"}</span>}
+                {showStatus && <span>{statusLabel(project)}</span>}
+              </>
+            )}
+            date={<ItemTimestamp entity={project} logicalDay={logicalDay} dayStartHour={dayStartHour} />}
           >
-            <div className="title entity-title">{project.title}</div>
             <p className="project-summary">
               {project.summary || "No short description yet."}
             </p>
             {project.status === "active" && (
               <ProjectNextTask task={nextProjectTasks.get(project.id)} onOpen={onOpenTask} />
             )}
-            {(showStatus || details) && (
-              <div className="card-footer-left">
-                {showStatus && (
-                  <div className="tags entity-status entity-footer-meta">
-                    {statusLabel(project)}
-                  </div>
-                )}
-                {details && <div className="tags entity-summary entity-footer-meta">{details}</div>}
-              </div>
-            )}
           </ItemCard>
         );
       })}
     </div>
+    </Screen>
   );
 }

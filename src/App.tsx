@@ -7,7 +7,9 @@ import {
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { BottomTabs } from "./components/BottomTabs";
 import { ConversionContext, ConversionNotice } from "./components/ConversionNotice";
+import { NoteEditorModal } from "./components/NoteEditorModal";
 import { EntityEditorModal } from "./components/EntityEditorModal";
+import { Icon } from "./components/Icon";
 import { FilterControl } from "./components/FilterControl";
 import { SettingsModal } from "./components/SettingsModal";
 import { TopBar } from "./components/TopBar";
@@ -21,8 +23,8 @@ import { MoreTab } from "./features/MoreTab";
 import { NotesTab } from "./features/NotesTab";
 import { ProjectsTab } from "./features/ProjectsTab";
 import { SearchTab } from "./features/SearchTab";
+import { screenHeader } from "./state/screenHeader";
 import { SearchResultItem, searchScope } from "./state/search";
-import { NoteDraft } from "./state/topics";
 import { useSearch } from "./state/useSearch";
 import { TasksTab } from "./features/TasksTab";
 import { FilterKey, useAppData } from "./state/useAppData";
@@ -337,11 +339,6 @@ function App() {
     await app.createGoal(input);
   }
 
-  async function handleSaveNote(input: NoteDraft, revision?: string) {
-    if (editor?.mode === "edit" && editor.id)
-      return app.saveNote(editor.id, input, revision);
-  }
-
   if (!app.loaded)
     return (
       <div className="loading" aria-busy={!app.error} aria-label="Opening WowGoals">
@@ -366,7 +363,9 @@ function App() {
         <section className="log-view-shell">
           <div className="card-top">
             <h2>Complete Log</h2>
-            <button onClick={handleCloseLogView}>Close</button>
+            <button className="icon-button" aria-label="Close" onClick={handleCloseLogView}>
+              <Icon name="close" />
+            </button>
           </div>
           <div className="log-view-list cards" ref={logScrollRef}>
             {!app.logsReady && <p className="meta" role="status">{app.error || "Loading history…"}</p>}
@@ -419,7 +418,8 @@ function App() {
       ) : (
         <>
           <TopBar
-            logicalDay={app.logicalDay}
+            tab={app.tab}
+            {...screenHeader(app)}
             onOpenSearch={() => {
               app.setOpenFilterMenu(null);
               search.open();
@@ -427,7 +427,6 @@ function App() {
             onOpenSettings={() => app.setShowSettingsPopup(true)}
           />
 
-          <main className="main">
             {app.error && (
               <div className="action-error" role="alert">
                 {app.error}
@@ -494,18 +493,10 @@ function App() {
             )}
 
             {app.tab === "projects" && (
-              <section>
-                <div className="section-head sticky-head">
-                  <button
-                    onClick={() =>
-                      setEditor({ mode: "create", type: "project" })
-                    }
-                  >
-                    + Project
-                  </button>
-                  {renderFilterControl("projects")}
-                </div>
                 <ProjectsTab
+                  filterControl={renderFilterControl("projects")}
+                  onCreate={() => setEditor({ mode: "create", type: "project" })}
+                  dayStartHour={app.dayStartHour}
                   filteredProjects={app.filteredProjects}
                   goals={app.state.goals}
                   logicalDay={app.logicalDay}
@@ -515,9 +506,7 @@ function App() {
                   onOpenTask={(id) => openEntity("task", id)}
                   onManage={(project) => openEntity("project", project.id)}
                 />
-              </section>
             )}
-          </main>
         </>
       )}
 
@@ -584,25 +573,29 @@ function App() {
           open={openEntity}
         />
       )}
-      {editor && !editor.detail && (
+      {editor && selectedNote && (
+        <NoteEditorModal
+          key={selectedNote.id}
+          app={app}
+          note={selectedNote}
+          conversion={selectedNote.triagedTo ? undefined : conversion}
+          onOpen={openEntity}
+          onConverted={handleConverted}
+          onInboxResolved={advanceInbox}
+          close={closeEditor}
+        />
+      )}
+      {editor && editor.type !== "note" && !editor.detail && (
         <EntityEditorModal
           key={`${editor.mode}-${editor.type}-${editor.id ?? "new"}`}
           app={app}
           onOpen={openEntity}
-          conversion={viewingResult || (selectedNote && !selectedNote.triagedTo) ? conversion : undefined}
-          onConverted={handleConverted}
-          onInboxResolved={advanceInbox}
+          conversion={viewingResult ? conversion : undefined}
           mode={editor.mode}
           type={editor.type}
-          entity={
-            selectedNote ??
-            selectedTask ??
-            selectedProject ??
-            selectedGoal
-          }
+          entity={selectedTask ?? selectedProject ?? selectedGoal}
           goals={app.linkableGoals}
           projects={app.linkableProjects}
-          onSaveNote={handleSaveNote}
           onSaveTask={handleSaveTask}
           onSaveProject={handleSaveProject}
           onSaveGoal={handleSaveGoal}

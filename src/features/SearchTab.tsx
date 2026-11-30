@@ -4,6 +4,8 @@ import { AppData } from "../state/useAppData";
 import { SearchResultItem, searchWords } from "../state/search";
 import { Search } from "../state/useSearch";
 import { useSelection } from "../state/useSelection";
+import { Icon } from "../components/Icon";
+import { Screen } from "../components/Screen";
 import { SelectionBar } from "../components/SelectionBar";
 
 interface SearchTabProps {
@@ -78,8 +80,8 @@ export function SearchTab({ app, search, inputRef, onSelect }: SearchTabProps) {
   return (
     <>
       <header className="topbar search-topbar">
-        <button className="settings-btn search-back-btn" onClick={search.close} aria-label="Back from search">
-          Back
+        <button className="search-back-btn" onClick={search.close} aria-label="Back from search">
+          <Icon name="left" />Back
         </button>
         <input
           ref={inputRef}
@@ -90,8 +92,8 @@ export function SearchTab({ app, search, inputRef, onSelect }: SearchTabProps) {
         />
       </header>
 
-      <main className="main search-main">
-        <div className="search-tools">
+      <Screen toolbar={
+        <div className="section-head search-tools">
           {!screen.everything && (
             <button
               className="filter-btn"
@@ -105,6 +107,7 @@ export function SearchTab({ app, search, inputRef, onSelect }: SearchTabProps) {
           )}
           <SelectionBar app={app} selection={selection} available={noteResults.length > 0} />
         </div>
+      }>
         {words.length > 0 && (
           <div className="cards search-results">
             {selection.active
@@ -132,7 +135,7 @@ export function SearchTab({ app, search, inputRef, onSelect }: SearchTabProps) {
             {results.length === 0 && <div className="meta">No matches found.</div>}
           </div>
         )}
-      </main>
+      </Screen>
     </>
   );
 }

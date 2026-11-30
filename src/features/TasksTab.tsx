@@ -2,9 +2,11 @@ import { ReactNode, useMemo } from "react";
 import { AppData } from "../state/useAppData";
 import { Task } from "../types";
 import { isOpen, taskPriorities } from "../state/lifecycle";
-import { taskGroup } from "../state/taskGroups";
+import { formatDay } from "../state/dates";
 import { useAction } from "../components/useAction";
+import { Icon } from "../components/Icon";
 import { ItemCard } from "../components/ItemCard";
+import { Screen } from "../components/Screen";
 import { ExpandableDescription } from "../components/ExpandableDescription";
 import { TaskDeadline } from "../components/TaskDeadline";
 
@@ -38,14 +40,8 @@ export function TasksTab({ app, onCreate, onManage, filterControl }: TasksTabPro
 
   function card(task: Task) {
     const priority = taskPriorities.find(({ value }) => value === task.priority) ?? taskPriorities[1];
-    const details = [
-      task.scheduledFor && `Planned for ${task.scheduledFor}`,
-      task.projectId && projectName(task.projectId),
-      task.goalId && (goalById.get(task.goalId) ?? "Unknown goal"),
-    ].filter(Boolean).join(" · ");
-    const cardToneClass = !isOpen(task)
-      ? "is-dimmed"
-      : taskGroup(task, logicalDay) === "now" ? "is-in-progress" : "";
+    const open = isOpen(task);
+    const hasDetails = showStatus || task.deadline || task.scheduledFor || task.projectId || task.goalId;
 
     return (
       <ItemCard
@@ -53,34 +49,33 @@ export function TasksTab({ app, onCreate, onManage, filterControl }: TasksTabPro
         type="task"
         entity={task}
         accessibleLabel={`${task.title}, ${priority.label.toLowerCase()} priority`}
-        className={`task-priority-${priority.tone} ${cardToneClass}`}
-        actions={
+        className={`task-priority-${priority.tone} ${open ? "" : "is-dimmed"}`}
+        leading={open && (
+          <button
+            className="complete-task-btn"
+            aria-label={`Complete ${task.title}`}
+            disabled={action.pending}
+            onClick={() => void action.run(() => app.completeTask(task.id))}
+          >
+            <span><Icon name="check" /></span>
+          </button>
+        )}
+        title={task.title}
+        actions={<button className="manage-btn" onClick={() => onManage(task)}><span>Edit</span></button>}
+        details={hasDetails && (
           <>
-            <button className="manage-btn" onClick={() => onManage(task)}>
-              Edit
-            </button>
-            {isOpen(task) &&
-              <button className="complete-task-btn" aria-label={`Complete ${task.title}`} disabled={action.pending}
-                onClick={() => void action.run(() => app.completeTask(task.id))}>Done</button>}
+            {task.deadline && <TaskDeadline day={task.deadline} logicalDay={logicalDay} open={open} />}
+            {task.scheduledFor && <span>Planned for {formatDay(task.scheduledFor, logicalDay)}</span>}
+            {task.projectId && <span>{projectName(task.projectId)}</span>}
+            {task.goalId && <span>{goalById.get(task.goalId) ?? "Unknown goal"}</span>}
+            {showStatus && <span>{statusLabel(task)}</span>}
           </>
-        }
+        )}
       >
-        <div className="title entity-title">{task.title}</div>
         {task.description && (
           <ExpandableDescription className="entity-description" previewLines={3}>
             {task.description}
           </ExpandableDescription>
-        )}
-        {(showStatus || details || task.deadline) && (
-          <div className="card-footer-left">
-            {showStatus && (
-              <div className="tags entity-status entity-footer-meta">
-                {statusLabel(task)}
-              </div>
-            )}
-            {details && <div className="tags entity-summary entity-footer-meta">{details}</div>}
-            {task.deadline && <TaskDeadline day={task.deadline} logicalDay={logicalDay} />}
-          </div>
         )}
       </ItemCard>
     );
@@ -94,28 +89,31 @@ export function TasksTab({ app, onCreate, onManage, filterControl }: TasksTabPro
   );
 
   return (
-    <section>
-      <div className="section-head sticky-head">
-        <button onClick={onCreate}>+ Task</button>
+    <Screen toolbar={
+      <div className="section-head">
         {filterControl}
+        <button onClick={onCreate}><Icon name="plus" />New task</button>
       </div>
+    }>
       {action.error && <p className="action-error" role="alert">{action.error}</p>}
       {app.filters.tasks === "actionable" ? (
         <div className="task-groups">
           <section aria-labelledby="tasks-now">
-            <h3 id="tasks-now">Now ({groups.now.length})</h3>
+            <h3 id="tasks-now">Now <span>{groups.now.length}</span></h3>
             {list(groups.now, "Nothing needs attention now.")}
           </section>
           <section aria-labelledby="tasks-next">
-            <h3 id="tasks-next">Next ({groups.next.length})</h3>
+            <h3 id="tasks-next">Next <span>{groups.next.length}</span></h3>
             {list(groups.next, "No tasks in Next.")}
           </section>
           <details className="task-someday">
-            <summary className="section-toggle">Someday ({groups.someday.length})</summary>
+            <summary className="section-toggle">
+              Someday <span>{groups.someday.length}</span><Icon name="right" />
+            </summary>
             {list(groups.someday, "No tasks in Someday.")}
           </details>
         </div>
       ) : list(app.filteredTasks, "No tasks in this view.")}
-    </section>
+    </Screen>
   );
 }
