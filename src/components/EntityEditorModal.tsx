@@ -6,6 +6,7 @@ import {
   TaskDraft,
 } from "../state/useAppData";
 import { EntityType, Goal, ItemStatus, Project, Task } from "../types";
+import { CopyRow, itemText } from "./CopyRow";
 import { Dialog } from "./Dialog";
 import { ChoiceRow } from "./ChoiceRow";
 import { EntityMore } from "./EntityMore";
@@ -94,6 +95,7 @@ export function EntityEditorModal({
   const [description, setDescription] = useState(entity?.description ?? "");
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const formId = useId();
+  const todosId = useId();
   const [summary, setSummary] = useState(
     (entity as Project | undefined)?.summary ?? "",
   );
@@ -260,16 +262,20 @@ export function EntityEditorModal({
 
   const projectFields = type === "project" && (
     <>
-      <label className="inline-select">
-        <span className="field-label">TODOs, one per line</span>
-        <textarea
-          className="auto-grow todo-source"
-          value={description}
-          onChange={(event) => setDescription(event.target.value)}
-          rows={4}
-          placeholder={"[ ] First TODO\n[x] Completed TODO"}
-        />
-      </label>
+      <div className="inline-select">
+        <label htmlFor={todosId} className="field-label">TODOs, one per line</label>
+        <div className="text-box">
+          <textarea
+            id={todosId}
+            className="auto-grow"
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+            rows={6}
+            placeholder={"[ ] First TODO\n[x] Completed TODO"}
+          />
+          <CopyRow text={description} status={status} onStatus={setStatus} />
+        </div>
+      </div>
       <div className="field-pair">
         <DateField label="Deadline" value={deadline} onChange={setDeadline} />
         {goalField}
@@ -351,10 +357,27 @@ export function EntityEditorModal({
     >
       <ConversionNotice context={conversion} beforeAction={guard} />
       {action.error && <p className="action-error" role="alert">{action.error}</p>}
-      <p className="meta editor-status" role="status">{status}</p>
+      {type === "goal" && <p className="meta editor-status" role="status">{status}</p>}
       <form id={formId} onSubmit={(event) => void save(event)}>
         <fieldset disabled={action.pending} className="editor-fields">
-          {type === "project" ? (
+          {type === "task" && (
+            <div className="text-box">
+              <textarea
+                className="auto-grow"
+                aria-label="Description"
+                placeholder="Description"
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                rows={6}
+              />
+              <CopyRow
+                text={itemText(title, description)}
+                status={status}
+                onStatus={setStatus}
+              />
+            </div>
+          )}
+          {type === "project" && (
             <textarea
               className="auto-grow"
               aria-label="Short description"
@@ -363,14 +386,15 @@ export function EntityEditorModal({
               onChange={(event) => setSummary(event.target.value)}
               rows={2}
             />
-          ) : (
+          )}
+          {type === "goal" && (
             <textarea
               className="auto-grow"
               aria-label="Description"
               placeholder="Description"
               value={description}
               onChange={(event) => setDescription(event.target.value)}
-              rows={type === "task" ? 3 : 2}
+              rows={2}
             />
           )}
           {taskFields}

@@ -146,7 +146,7 @@ test("notes render safe Markdown, expand to full text, and remeasure virtual row
   const viewport = card.locator(".description-viewport");
   const previewHeight = await viewport.evaluate((element) => element.getBoundingClientRect().height);
   const lineHeight = await viewport.evaluate((element) => Number.parseFloat(getComputedStyle(element).lineHeight));
-  expect(Math.abs(previewHeight - lineHeight * 5)).toBeLessThan(1);
+  expect(Math.abs(previewHeight - lineHeight * 8)).toBeLessThan(1);
   await card.getByRole("button", { name: "Show more", exact: true }).click();
   await expect(card.getByRole("button", { name: "Show less", exact: true })).toHaveAttribute("aria-expanded", "true");
   expect(await viewport.evaluate((element) => element.getBoundingClientRect().height)).toBeGreaterThan(previewHeight);
@@ -329,7 +329,7 @@ for (const theme of ["light", "wow"]) {
     const description = editor.getByRole("textbox", { name: "Description", exact: true });
     const initialDescriptionHeight = (await description.boundingBox())!.height;
     // Copy is always visible, inside the description's border at the bottom right.
-    const box = (await editor.locator(".note-description-box").boundingBox())!;
+    const box = (await editor.locator(".text-box").boundingBox())!;
     const copyButton = editor.getByRole("button", { name: "Copy text", exact: true });
     await expect(copyButton).toHaveText("");
     const copyBox = (await copyButton.boundingBox())!;
@@ -344,7 +344,7 @@ for (const theme of ["light", "wow"]) {
     expect((await editor.locator(".modal-footer").boundingBox())!.height).toBeCloseTo(103, 0);
     // The message appears beside Copy, without moving the text.
     await copyButton.click();
-    await expect(editor.getByRole("status")).toHaveText("Note copied.");
+    await expect(editor.getByRole("status")).toHaveText("Copied.");
     expect((await description.boundingBox())!.height).toBeCloseTo(initialDescriptionHeight, 0);
     expect(await body.evaluate(element => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1);
     await expect(editor.getByRole("button", { name: "Save", exact: true })).toBeInViewport({ ratio: 1 });
@@ -468,7 +468,7 @@ test("direct edit, copy fallback, current-draft conversion and safe undo", async
   const dialog = page.getByRole("dialog", { name: "Edit note", exact: true });
   await dialog.getByRole("button", { name: "Copy text", exact: true }).click();
   await expect(
-    dialog.getByRole("status").filter({ hasText: "Note copied." }),
+    dialog.getByRole("status").filter({ hasText: "Copied." }),
   ).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
     "Saved message\nLine one\nLine two\n🙂",
@@ -1162,7 +1162,7 @@ for (const theme of ["light", "wow"] as const) {
     data.settings.theme = theme;
     data.notes[0].description = [
       "[a first link that is long enough to reach the right side of the card](https://example.com/first)",
-      ...Array.from({ length: 2 }, (_, i) => `Line ${i + 1}`),
+      ...Array.from({ length: 5 }, (_, i) => `Line ${i + 1}`),
       "[last](https://example.com/last)",
       ...Array.from({ length: 9 }, (_, i) => `Hidden ${i + 1}`),
     ].join("\n\n");
@@ -1309,6 +1309,45 @@ test("project details keep the new TODO box and actions in reach below the list"
   await expect(dialog.getByRole("checkbox", { name: "One more" })).toHaveCount(1);
   await expect(dialog.getByRole("textbox", { name: "New TODO" })).toHaveValue("");
 });
+
+for (const type of ["task", "project"] as const) {
+  test(`the ${type} editor has a six-line box that copies unsaved text, with a fallback`, async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.setViewportSize({ width: 360, height: 800 });
+    await seed(page);
+    if (type === "task") {
+      await tab(page, "Tasks").click();
+      await page.locator("#item-task-task-a").getByRole("button", { name: "Edit", exact: true }).click();
+    } else {
+      await tab(page, "Projects").click();
+      await page.locator("#item-project-project-a").getByRole("button", { name: "Open", exact: true }).click();
+      await page.getByRole("button", { name: "Edit project", exact: true }).click();
+    }
+    const editor = page.getByRole("dialog", { name: `Edit ${type}`, exact: true });
+    const field = editor.getByRole("textbox", {
+      name: type === "task" ? "Description" : "TODOs, one per line", exact: true,
+    });
+    expect((await field.boundingBox())!.height).toBeGreaterThanOrEqual(155);
+    await editor.getByRole("textbox", { name: "Title", exact: true }).fill("Unsaved title");
+    await field.fill("[ ] One\n[ ] Two");
+    const copy = editor.getByRole("button", { name: "Copy text", exact: true });
+    const box = (await editor.locator(".text-box").boundingBox())!;
+    const button = (await copy.boundingBox())!;
+    expect(box.x + box.width - button.x - button.width).toBeLessThanOrEqual(6);
+    expect(box.y + box.height - button.y - button.height).toBeLessThanOrEqual(6);
+    await copy.click();
+    await expect(editor.getByRole("status")).toHaveText("Copied.");
+    // A task is copied whole. A project's button copies only its TODOs.
+    const expected = type === "task" ? "Unsaved title\n[ ] One\n[ ] Two" : "[ ] One\n[ ] Two";
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(expected);
+    await page.evaluate(() => Object.defineProperty(navigator.clipboard, "writeText", {
+      value: () => Promise.reject(new DOMException("Denied", "NotAllowedError")), configurable: true,
+    }));
+    await copy.click();
+    await expect(editor.getByRole("textbox", { name: "Message to copy" })).toHaveValue(expected);
+    expect(await editor.locator(".modal-body").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  });
+}
 
 test("goal metrics can be added, chosen and removed, but one always remains", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });

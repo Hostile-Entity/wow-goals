@@ -1,32 +1,30 @@
 import { useState } from "react";
 import { Icon } from "./Icon";
 
-/** Copy the current draft, not stale saved text. Manual fallback stays in this dialog. */
-export function CopyNoteButton({ title, description, status, onStatus }: {
-  title: string;
-  description: string;
+/** The last line of a .text-box. Copy the current draft, not stale saved text. Manual fallback stays in this dialog. */
+export function CopyRow({ text, status, onStatus }: {
+  text: string;
   /** The editor's latest message, shown beside the button. */
   status: string;
   onStatus(message: string): void;
 }) {
   const [fallback, setFallback] = useState(false);
-  const text = title + (description ? `\n${description}` : "");
   async function copy() {
     try {
       await navigator.clipboard.writeText(text);
       setFallback(false);
-      onStatus("Note copied.");
+      onStatus("Copied.");
     } catch {
       setFallback(true);
       onStatus("Clipboard unavailable. Select and copy the text below.");
     }
   }
   return (
-    <div className="copy-note">
+    <div className="copy-row">
       <p className="meta" role="status">{status}</p>
       <button
         type="button"
-        className="icon-button copy-note-button"
+        className="icon-button"
         aria-label="Copy text"
         title="Copy text"
         onClick={() => void copy()}
@@ -45,3 +43,7 @@ export function CopyNoteButton({ title, description, status, onStatus }: {
     </div>
   );
 }
+
+/** The text of a whole item: its title, then its description. */
+export const itemText = (title: string, description: string) =>
+  title + (description ? `\n${description}` : "");

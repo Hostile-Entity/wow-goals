@@ -3,7 +3,7 @@ import { AppData } from "../state/useAppData";
 import { EntityType, Note } from "../types";
 import { taskTitleFrom } from "../state/noteTask";
 import { ConversionContext, ConversionNotice } from "./ConversionNotice";
-import { CopyNoteButton } from "./CopyNoteButton";
+import { CopyRow, itemText } from "./CopyRow";
 import { Dialog } from "./Dialog";
 import { EntityEditorModal } from "./EntityEditorModal";
 import { NoteMoreMenu, TurnIntoMenu } from "./NoteMenus";
@@ -205,7 +205,7 @@ export function NoteEditorModal({
           </section>
         )}
         {action.error && <p className="action-error" role="alert">{action.error}</p>}
-        <form id={formId} className="note-description-box" onSubmit={(event) => void save(event)}>
+        <form id={formId} className="text-box" onSubmit={(event) => void save(event)}>
           <textarea
             ref={descriptionRef}
             aria-label="Description"
@@ -215,9 +215,8 @@ export function NoteEditorModal({
             onFocus={() => { lastField.current = descriptionRef.current; }}
             onChange={(event) => setDescription(event.target.value)}
           />
-          <CopyNoteButton
-            title={title}
-            description={description}
+          <CopyRow
+            text={itemText(title, description)}
             status={status}
             onStatus={setStatus}
           />

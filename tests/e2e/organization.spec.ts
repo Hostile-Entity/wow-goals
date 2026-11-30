@@ -309,7 +309,7 @@ for (const theme of ["light", "wow"]) {
     await expect(target.getByRole("heading", { name: "Heading" })).toBeVisible();
     const lines = await target.locator(".description-viewport").evaluate((element) =>
       element.clientHeight / Number.parseFloat(getComputedStyle(element).lineHeight));
-    expect(lines).toBeCloseTo(5, 1);
+    expect(lines).toBeCloseTo(8, 1);
     await target.getByRole("button", { name: "Show more" }).click();
     const less = target.getByRole("button", { name: "Show less" });
     const reachable = async () => {

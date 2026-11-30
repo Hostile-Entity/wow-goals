@@ -8,7 +8,7 @@ import { flushSync } from "react-dom";
 export function ExpandableDescription({
   children,
   className,
-  previewLines = 5,
+  previewLines = 8,
   expanded: savedExpanded,
   onExpandedChange,
 }: {
