@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { legacyFixture } from "../fixtures/legacy";
-import { moreAction, records, seedDatabase, tab, turnInto } from "./helpers";
+import { moreAction, records, seedDatabase, sortOneAtATime, tab, turnInto } from "./helpers";
 
 test.use({ timezoneId: "UTC" });
 test.beforeEach(async ({ request }) => {
@@ -66,12 +66,12 @@ test("a stale disposition stays on the note and the final successful disposition
   await page.goto("./");
   await tab(page, "More").click();
   const review = page.getByRole("button", { name: "Sort notes" });
-  await review.click();
+  await sortOneAtATime(page, review);
   const note = page.getByRole("dialog", { name: "Edit note" });
   const other = await context.newPage();
   await other.goto("./");
   await tab(other, "More").click();
-  await other.getByRole("button", { name: "Sort notes" }).click();
+  await sortOneAtATime(other);
   const otherNote = other.getByRole("dialog", { name: "Edit note" });
   await otherNote.getByRole("textbox", { name: "Title" }).fill("Revised elsewhere");
   await otherNote.getByRole("button", { name: "Save", exact: true }).click();
@@ -80,7 +80,7 @@ test("a stale disposition stays on the note and the final successful disposition
   await expect(note.getByRole("alert")).toContainText("changed in another view");
   await expect(note.getByRole("textbox", { name: "Title" })).toHaveValue("Saved message");
   await note.getByRole("button", { name: "Close", exact: true }).click();
-  await review.click();
+  await sortOneAtATime(page, review);
   await expect(note.getByRole("textbox", { name: "Title" })).toHaveValue("Revised elsewhere");
   await moreAction(page, "Archive");
   await expect(note).toHaveCount(0);

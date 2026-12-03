@@ -47,16 +47,16 @@
   --mark-fill: #cfe6d8;
 
   /* Only used for ribbons and color choices */
-  --topic-blue: #2563ae;
-  --topic-orange: #b8560f;
-  --topic-green: #2f7a3d;
-  --topic-purple: #7447b0;
-  --topic-red: #b83a3a;
-  --topic-teal: #0f7680;
-  --topic-yellow: #8f6c00;
-  --topic-pink: #b13a7c;
-  --topic-brown: #7a5236;
-  --topic-gray: #5f6b76;
+  --topic-blue: #1f5fd1;
+  --topic-orange: #e0650a;
+  --topic-green: #2f8a3a;
+  --topic-purple: #7b2fd0;
+  --topic-red: #cc1f2d;
+  --topic-teal: #0a9ca0;
+  --topic-yellow: #ad8200;
+  --topic-pink: #e0368f;
+  --topic-brown: #5c3517;
+  --topic-gray: #7d8793;
 
   --portrait-bg: #e8f1eb;
   --portrait-ink: #315f4c;
@@ -118,17 +118,17 @@
   --mark-ink: #1d1003;
   --mark-fill: #f2cf73;
 
-  /* Based on the WotLK class colors, which have no teal or gray. */
-  --topic-blue: #3b8eea;
-  --topic-orange: #ff7d0a;
-  --topic-green: #abd473;
-  --topic-purple: #9482c9;
-  --topic-red: #e5485f;
-  --topic-teal: #3fc7b5;
-  --topic-yellow: #fff569;
-  --topic-pink: #f58cba;
-  --topic-brown: #c79c6e;
-  --topic-gray: #b8c0cc;
+  /* Hues spread apart, at different brightness, so flags are easy to tell apart. */
+  --topic-blue: #3d7dff;
+  --topic-orange: #ff8a1f;
+  --topic-green: #6fe04a;
+  --topic-purple: #b071ff;
+  --topic-red: #ff3b4f;
+  --topic-teal: #21e3d0;
+  --topic-yellow: #ffe14d;
+  --topic-pink: #ff6fc4;
+  --topic-brown: #a8683a;
+  --topic-gray: #6f7a89;
 
   --portrait-bg: radial-gradient(circle at 38% 26%, #2880b0, #14405a 60%, #070c14);
   --portrait-ink: #fff3cf;

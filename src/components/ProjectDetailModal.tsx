@@ -28,6 +28,8 @@ export function ProjectDetailModal({
   const [editing, setEditing] = useState<number | null>(null);
   const [editText, setEditText] = useState("");
   const [editRevision, setEditRevision] = useState(project.updatedAt);
+  // The last deleted TODO, until it is put back or another one is deleted.
+  const [deleted, setDeleted] = useState<{ index: number; line: string; text: string } | null>(null);
   const action = useAction();
   const todos = projectTodos(project.description);
   const linked = app.state.tasks.filter(
@@ -91,6 +93,25 @@ export function ProjectDetailModal({
               autoFocus
             />
             <button disabled={action.pending}>Save TODO</button>
+            <button
+              type="button"
+              className="danger"
+              disabled={action.pending}
+              onClick={() => {
+                let line = "";
+                void action.run(
+                  async () => {
+                    line = await app.deleteProjectTodo(project.id, todo.sourceIndex, editRevision);
+                  },
+                  () => {
+                    setEditing(null);
+                    setDeleted({ index: todo.sourceIndex, line, text: todo.text });
+                  },
+                );
+              }}
+            >
+              Delete
+            </button>
             <button type="button" onClick={() => setEditing(null)}>
               Cancel
             </button>
@@ -156,6 +177,23 @@ export function ProjectDetailModal({
       {action.error && <p className="action-error" role="alert">{action.error}</p>}
       <section className="detail-todos" aria-label="TODOs">
         <h4>TODOs</h4>
+        {deleted && (
+          <div className="todo-deleted">
+            <p role="status">Deleted “{deleted.text}”.</p>
+            <button
+              className="undo-btn"
+              disabled={action.pending || !canChange}
+              onClick={() =>
+                void action.run(
+                  () => app.restoreProjectTodo(project.id, deleted.index, deleted.line, project.updatedAt),
+                  () => setDeleted(null),
+                )
+              }
+            >
+              Undo
+            </button>
+          </div>
+        )}
         {todos.filter((todo) => !todo.checked).map(row)}
         {!todos.length && <p className="meta">No TODOs yet.</p>}
       </section>

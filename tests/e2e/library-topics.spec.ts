@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { archive, card, find, note, open, topic } from "./currentData";
-import { moreAction, records, tab } from "./helpers";
+import { moreAction, records, sortOneAtATime, tab } from "./helpers";
 
 test.use({ timezoneId: "UTC" });
 test.beforeEach(async ({ request }) => {
@@ -189,7 +189,7 @@ test("editing a note doesn't move it, but moves its topic to the top", async ({ 
   await expect(card(page, "old")).toContainText("Edited");
   expect(await order()).toEqual(["new", "old"]);
   // Sorting starts with the oldest note, whatever the list's order.
-  await page.getByRole("button", { name: "Sort notes" }).click();
+  await sortOneAtATime(page);
   await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("old");
   await page.keyboard.press("Escape");
 
@@ -425,3 +425,23 @@ for (const theme of ["light", "wow"]) {
     await expect(page.getByRole("button", { name: /^Plain/ })).toHaveClass(new RegExp(`topic-tone-${chosen}`));
   });
 }
+
+test("outside of sorting, saving a topic closes the note and offers Undo", async ({ page }) => {
+  await open(page, {
+    topics: [topic("ideas", "Ideas")],
+    notes: [note("second", { createdAt: "2026-10-02T12:00:00.000Z" }), note("first")],
+  });
+  await card(page, "second").getByRole("button", { name: "Edit", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "Edit note" });
+  await editor.getByRole("button", { name: "Ideas" }).click();
+  await editor.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(editor).toHaveCount(0);
+  await expect(page.getByText("Moved “second” to Ideas.")).toBeVisible();
+  await expect(card(page, "second")).toHaveCount(0);
+  expect(await find(page, "notes", "second")).toMatchObject({ status: "reference", topicIds: ["ideas"] });
+
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(page.getByText("Moved “second” to Ideas.")).toHaveCount(0);
+  await expect(card(page, "second")).toBeVisible();
+  expect(await find(page, "notes", "second")).toMatchObject({ status: "inbox", topicIds: [] });
+});

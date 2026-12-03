@@ -110,3 +110,10 @@ export async function seed(page: Page) {
     page.getByRole("heading", { name: "Inbox", exact: true }),
   ).toBeVisible();
 }
+
+/** Start sorting and go past the related notes, to one note at a time. */
+export async function sortOneAtATime(page: Page, sort = page.getByRole("button", { name: "Sort notes" })) {
+  await sort.click();
+  await page.getByRole("dialog", { name: "Related notes" })
+    .getByRole("button", { name: /^Next: one at a time/ }).click();
+}

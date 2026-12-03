@@ -24,16 +24,17 @@ export function addTypedTopic(choice: TopicChoice, topics: Topic[]): TopicChoice
   return { ...choice, typed: "", newTopics: known ? choice.newTopics : [...choice.newTopics, name] };
 }
 
-function TopicButton({ name, tone = "", selected, onPress }: {
+function TopicButton({ name, tone = "", selected, suggested = false, onPress }: {
   name: string;
   tone?: string;
   selected: boolean;
+  suggested?: boolean;
   onPress(): void;
 }) {
   return (
     <button
       type="button"
-      className={`topic-choice ${tone}`}
+      className={`topic-choice ${tone} ${suggested ? "is-suggested" : ""}`}
       aria-pressed={selected}
       data-topic={topicKey(name)}
       onClick={onPress}
@@ -41,6 +42,7 @@ function TopicButton({ name, tone = "", selected, onPress }: {
       <Ribbon />
       {selected && <Icon name="check" />}
       <span className="topic-choice-name">{name}</span>
+      {suggested && <span className="topic-suggested">suggested</span>}
     </button>
   );
 }
@@ -49,10 +51,12 @@ function TopicButton({ name, tone = "", selected, onPress }: {
  * One line of topics that scrolls sideways. Nothing is saved until the note is,
  * so canceling leaves no unused topics.
  */
-export function TopicPicker({ topics, recent, value, disabled, onChange }: {
+export function TopicPicker({ topics, recent, suggested = [], value, disabled, onChange }: {
   topics: Topic[];
   /** Offer only these. Other topics can be added by name. */
   recent: Topic[];
+  /** Shown first and marked, but not selected. */
+  suggested?: Topic[];
   value: TopicChoice;
   disabled: boolean;
   onChange(value: TopicChoice): void;
@@ -67,11 +71,16 @@ export function TopicPicker({ topics, recent, value, disabled, onChange }: {
   const [savedIds] = useState(value.topicIds);
   const others = topics.filter((topic) => !recent.includes(topic));
   const isSaved = ({ id }: Topic) => savedIds.includes(id);
+  const [firstSuggested] = useState(suggested);
+  const isSuggested = ({ id }: Topic) => firstSuggested.some((topic) => topic.id === id);
   const shown = [
-    ...others.filter(isSaved),
-    ...others.filter((topic) => !isSaved(topic) && value.topicIds.includes(topic.id)),
-    ...recent.filter(isSaved),
-    ...recent.filter((topic) => !isSaved(topic)),
+    ...topics.filter(isSuggested),
+    ...[
+      ...others.filter(isSaved),
+      ...others.filter((topic) => !isSaved(topic) && value.topicIds.includes(topic.id)),
+      ...recent.filter(isSaved),
+      ...recent.filter((topic) => !isSaved(topic)),
+    ].filter((topic) => !isSuggested(topic)),
   ];
 
   // Show where a typed topic went.
@@ -115,6 +124,7 @@ export function TopicPicker({ topics, recent, value, disabled, onChange }: {
             name={topic.name}
             tone={topicTone(topic)}
             selected={value.topicIds.includes(topic.id)}
+            suggested={isSuggested(topic)}
             onPress={() => toggle(topic.id)}
           />
         ))}

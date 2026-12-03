@@ -33,3 +33,19 @@ export function changeTodo(
     `[${(patch.checked ?? todo.checked) ? "x" : " "}] ${text}`;
   return rows.join("\n");
 }
+/** Removes the TODO's line. Other lines, including blank ones, stay as they are. */
+export function removeTodo(description: string, sourceIndex: number): string {
+  if (!projectTodos(description).some((item) => item.sourceIndex === sourceIndex))
+    throw new Error(
+      "This TODO changed. Close and reopen the project before trying again.",
+    );
+  const rows = description.split("\n");
+  rows.splice(sourceIndex, 1);
+  return rows.join("\n");
+}
+/** Puts a removed line back where it was, or at the end if the list got shorter. */
+export function restoreTodo(description: string, sourceIndex: number, line: string): string {
+  const rows = description ? description.split("\n") : [];
+  rows.splice(Math.min(sourceIndex, rows.length), 0, line);
+  return rows.join("\n");
+}

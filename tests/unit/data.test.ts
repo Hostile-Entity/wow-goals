@@ -14,13 +14,15 @@ import { DB_VERSION, emptyData, migrateLegacy, migrateV1 } from "../../src/db/sc
 import {
   applyChanges,
   completeTaskCommand,
+  deleteProjectTodoCommand,
   projectTodoCommand,
+  restoreProjectTodoCommand,
   triageCommand,
   undoTriageCommand,
   updateCommand,
 } from "../../src/state/commands";
 import { filterLabel, filterOptions, sortTasks, statusLabel } from "../../src/state/lifecycle";
-import { changeTodo, projectTodos } from "../../src/state/projectTodos";
+import { changeTodo, projectTodos, removeTodo, restoreTodo } from "../../src/state/projectTodos";
 import { projectProgressByDay } from "../../src/state/history";
 import { AppStateData, ItemStatus } from "../../src/types";
 import { legacyFixture } from "../fixtures/legacy";
@@ -366,6 +368,34 @@ describe("selected core flows", () => {
     expect(changed.split("\n")[0]).toBe(source.split("\n")[0]);
     expect(changed.endsWith("\n")).toBe(true);
     expect(projectTodos(changed)[1].checked).toBe(true);
+  });
+  it("removes a TODO line and puts it back in the same place", () => {
+    const source = "Intro\n\n[ ] One\n[x] Two\n";
+    const removed = removeTodo(source, 2);
+    expect(removed).toBe("Intro\n\n[x] Two\n");
+    expect(restoreTodo(removed, 2, "[ ] One")).toBe(source);
+    // Blank lines and missing rows are not TODOs.
+    expect(() => removeTodo(source, 1)).toThrow("This TODO changed");
+    expect(removeTodo("[ ] Only", 0)).toBe("");
+    expect(restoreTodo("", 0, "[ ] Only")).toBe("[ ] Only");
+    expect(restoreTodo("[ ] A", 5, "[ ] B")).toBe("[ ] A\n[ ] B");
+  });
+  it("deleting a TODO is logged apart from progress, and can be restored", () => {
+    const records = recordSet();
+    const project = { ...records.projects[0], status: "active" as const, description: "[ ] One\n[x] Two" };
+    records.projects = [project];
+    const { line, changes } = deleteProjectTodoCommand(records, project.id, 1, "2026-11-12", project.updatedAt);
+    expect(line).toBe("[x] Two");
+    const rowOf = (change: (typeof changes)[number]) => ("row" in change ? change.row : undefined);
+    const deleted = rowOf(changes[0]) as typeof project;
+    expect(deleted.description).toBe("[ ] One");
+    expect(rowOf(changes[1])).toMatchObject({ action: "project-todo-delete", entityId: project.id });
+    expect(() => deleteProjectTodoCommand(records, project.id, 1, "2026-11-12", "stale"))
+      .toThrow("changed in another view");
+    const restored = restoreProjectTodoCommand(
+      { ...records, projects: [deleted] }, project.id, 1, line, "2026-11-12", deleted.updatedAt,
+    );
+    expect((rowOf(restored[0]) as typeof project).description).toBe(project.description);
   });
   it("conversion uses the edited draft, stores provenance and is undoable", () => {
     const records = recordSet();

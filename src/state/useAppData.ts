@@ -40,6 +40,8 @@ import {
   findEntity,
   nowIso,
   projectTodoCommand,
+  deleteProjectTodoCommand,
+  restoreProjectTodoCommand,
   triageCommand,
   undoTriageCommand,
   updateCommand,
@@ -78,6 +80,7 @@ import {
   viewTopicId,
 } from "./topics";
 import { captureUndo, UndoAction, undoActionCommand } from "./undo";
+import { noteSuggestions } from "./noteSuggestions";
 import { useNoteDrafts } from "./useNoteDrafts";
 import { useOpenNotes } from "./useOpenNotes";
 import { useDeviceUI } from "./useDeviceUI";
@@ -288,8 +291,10 @@ export function useAppData(wantsLogs = false) {
     });
     setNoteInput("");
   }
+  /** Moving an Inbox note to the Library can be undone. */
   async function saveNote(id: string, draft: NoteDraft, revision?: string): Promise<Note> {
     let saved!: Note;
+    let undo: UndoAction | null = null;
     await mutate({
       read: [{ store: "notes", key: id }, "topics"],
       write: ["notes", "topics", "logs"],
@@ -297,7 +302,7 @@ export function useAppData(wantsLogs = false) {
       const note = findEntity(records, "note", id);
       assertRevision(note, revision);
       const { topicIds, created } = resolveNoteTopics(records.topics, note, draft);
-      return [
+      const changes = [
         ...created.map((row) => ({ store: "topics" as const, row })),
         ...updateCommand(records, "note", id, (row: Note) => saved = {
           ...row,
@@ -307,7 +312,15 @@ export function useAppData(wantsLogs = false) {
           status: sortedStatus(row, topicIds),
         }, logicalDay),
       ];
+      if (note.status === "inbox" && saved.status === "reference") {
+        const topics = [...records.topics, ...created];
+        const names = topicIds.map((topicId) => topics.find((topic) => topic.id === topicId)?.name)
+          .filter(Boolean);
+        undo = captureUndo(`Moved “${saved.title}” to ${names.join(", ")}.`, records, changes);
+      }
+      return changes;
     });
+    if (undo) setUndoAction(undo);
     return saved;
   }
   async function createTopic(name: string, color: TopicColor) {
@@ -588,6 +601,20 @@ export function useAppData(wantsLogs = false) {
       projectTodoCommand(records, id, index, { text }, logicalDay, revision),
     );
   }
+  async function deleteProjectTodo(id: string, index: number, revision?: string) {
+    let line = "";
+    await mutate({ read: [{ store: "projects", key: id }], write: ["projects", "logs"] }, (records) => {
+      const result = deleteProjectTodoCommand(records, id, index, logicalDay, revision);
+      line = result.line;
+      return result.changes;
+    });
+    return line;
+  }
+  async function restoreProjectTodo(id: string, index: number, line: string, revision: string) {
+    await mutate({ read: [{ store: "projects", key: id }], write: ["projects", "logs"] }, (records) =>
+      restoreProjectTodoCommand(records, id, index, line, logicalDay, revision),
+    );
+  }
   async function addProjectTodo(id: string, text: string) {
     if (!text.trim() || /[\r\n]/.test(text))
       throw new Error("Enter a single-line TODO.");
@@ -757,6 +784,11 @@ export function useAppData(wantsLogs = false) {
     notesToSort: () => notesToSort(stateRef.current.notes, readSkippedNotes()),
     stillNeedsSorting: (id: string) =>
       stateRef.current.notes.some((note) => note.id === id && needsSorting(note)),
+    /** Groups of related notes to sort together, worked out when sorting starts. */
+    sortGroups: () => noteSuggestions(stateRef.current.notes, stateRef.current.topics).groups(),
+    /** Topics that fit a note being sorted, best first. */
+    suggestTopics: (id: string) =>
+      noteSuggestions(stateRef.current.notes, stateRef.current.topics).topicsFor(id),
     skipNote: (id: string) =>
       saveSkippedNotes(skipNote(stateRef.current.notes, readSkippedNotes(), id)),
     openFilterMenu,
@@ -849,6 +881,8 @@ export function useAppData(wantsLogs = false) {
     toggleProjectTodo,
     editProjectTodo,
     addProjectTodo,
+    deleteProjectTodo,
+    restoreProjectTodo,
     resolveLateTask,
     exportData,
     importData,

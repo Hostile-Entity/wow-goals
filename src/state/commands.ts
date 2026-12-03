@@ -8,7 +8,7 @@ import {
   Note,
 } from "../types";
 import { entityStores, initialStatus, isOpen, lifecycle } from "./lifecycle";
-import { changeTodo, projectTodos } from "./projectTodos";
+import { changeTodo, projectTodos, removeTodo, restoreTodo } from "./projectTodos";
 
 export const nowIso = () => new Date().toISOString();
 export function base(type: EntityType, title: string): BaseEntity {
@@ -240,6 +240,20 @@ export function undoTriageCommand(
     event("undo-triage", "note", id, { occurredDay: day }),
   ];
 }
+function changeableProject(
+  records: Records<"projects">,
+  id: string,
+  expectedUpdatedAt?: string,
+) {
+  const project = findEntity(records, "project", id);
+  if (expectedUpdatedAt && project.updatedAt !== expectedUpdatedAt)
+    throw new Error(
+      "The project changed in another view. Your draft was kept; close and reopen it before changing this TODO.",
+    );
+  if (!(["planned", "active"] as ItemStatus[]).includes(project.status))
+    throw new Error("Resume or reopen this project before changing its TODOs.");
+  return project;
+}
 export function projectTodoCommand(
   records: Records<"projects">,
   id: string,
@@ -248,13 +262,7 @@ export function projectTodoCommand(
   day: string,
   expectedUpdatedAt?: string,
 ): Change<"projects" | "logs">[] {
-  const project = findEntity(records, "project", id);
-  if (expectedUpdatedAt && project.updatedAt !== expectedUpdatedAt)
-    throw new Error(
-      "The project changed in another view. Your draft was kept; close and reopen it before changing this TODO.",
-    );
-  if (!(["planned", "active"] as ItemStatus[]).includes(project.status))
-    throw new Error("Resume or reopen this project before changing its TODOs.");
+  const project = changeableProject(records, id, expectedUpdatedAt);
   const previous = projectTodos(project.description).find(
     (row) => row.sourceIndex === index,
   );
@@ -285,6 +293,46 @@ export function projectTodoCommand(
     }),
   );
   return changes;
+}
+
+/** Also returns the removed line, so it can be put back. */
+export function deleteProjectTodoCommand(
+  records: Records<"projects">,
+  id: string,
+  index: number,
+  day: string,
+  expectedUpdatedAt?: string,
+): { line: string; changes: Change<"projects" | "logs">[] } {
+  const project = changeableProject(records, id, expectedUpdatedAt);
+  const todo = projectTodos(project.description).find((row) => row.sourceIndex === index);
+  const description = removeTodo(project.description, index);
+  return {
+    line: project.description.split("\n")[index],
+    changes: [
+      { store: "projects", row: { ...project, description, updatedAt: nowIso() } },
+      event("project-todo-delete", "project", id, {
+        text: todo?.text, checked: todo?.checked, occurredDay: day,
+      }),
+    ],
+  };
+}
+
+export function restoreProjectTodoCommand(
+  records: Records<"projects">,
+  id: string,
+  index: number,
+  line: string,
+  day: string,
+  expectedUpdatedAt: string,
+): Change<"projects" | "logs">[] {
+  const project = changeableProject(records, id, expectedUpdatedAt);
+  return [
+    {
+      store: "projects",
+      row: { ...project, description: restoreTodo(project.description, index, line), updatedAt: nowIso() },
+    },
+    event("project-todo-restore", "project", id, { occurredDay: day }),
+  ];
 }
 
 type DeleteWrites = EntityStore<EntityType> | "logs";

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { card, find, note, open, task, topic } from "./currentData";
-import { moreAction, records, tab } from "./helpers";
+import { moreAction, records, sortOneAtATime, tab } from "./helpers";
 
 test.use({ timezoneId: "UTC" });
 test.beforeEach(async ({ request }) => {
@@ -10,7 +10,7 @@ test.beforeEach(async ({ request }) => {
 test("Sorting opens the next note after a first topic is saved, and stays if saving fails", async ({ page }) => {
   await open(page, { notes: [note("second", { createdAt: "2026-10-02T12:00:00.000Z" }), note("first")] });
   await tab(page, "More").click();
-  await page.getByRole("button", { name: "Sort notes" }).click();
+  await sortOneAtATime(page);
   const editor = page.getByRole("dialog", { name: "Edit note" });
   const title = editor.getByRole("textbox", { name: "Title" });
   await expect(title).toHaveValue("first");

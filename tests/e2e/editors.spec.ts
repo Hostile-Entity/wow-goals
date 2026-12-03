@@ -122,6 +122,28 @@ test("project details keep the new TODO box and actions in reach below the list"
   await expect(dialog.getByRole("textbox", { name: "New TODO" })).toHaveValue("");
 });
 
+test("a deleted project TODO can be put back in the same place", async ({ page }) => {
+  const data = legacyFixture();
+  data.projects[0].description = "Notes first\n[ ] Order parts\n[ ] Call supplier\n[x] Pick a date";
+  await seedDatabase(page, data);
+  await page.goto("./");
+  await tab(page, "Projects").click();
+  await page.locator("#item-project-project-a").getByRole("button", { name: "Open", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Website project", exact: true });
+  await dialog.locator(".detail-todo").filter({ hasText: "Order parts" })
+    .getByRole("button", { name: "Edit", exact: true }).click();
+  await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(dialog.getByRole("status")).toHaveText("Deleted “Order parts”.");
+  await expect(dialog.getByRole("checkbox", { name: "Order parts" })).toHaveCount(0);
+  const project = async () => (await records(page, "projects")).find(row => row.id === "project-a");
+  expect((await project()).description).toBe("Notes first\n[ ] Call supplier\n[x] Pick a date");
+
+  await dialog.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(dialog.getByRole("status")).toHaveCount(0);
+  await expect(dialog.getByRole("checkbox", { name: "Order parts" })).toHaveCount(1);
+  expect((await project()).description).toBe(data.projects[0].description);
+});
+
 for (const type of ["task", "project"] as const) {
   test(`the ${type} editor has a six-line box that copies unsaved text, with a fallback`, async ({ page, context }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);

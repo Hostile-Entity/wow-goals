@@ -1,6 +1,6 @@
 import { FormEvent, useId, useRef, useState } from "react";
 import { AppData } from "../state/useAppData";
-import { EntityType, Note } from "../types";
+import { EntityType, Note, Topic } from "../types";
 import { taskTitleFrom } from "../state/noteTask";
 import { ConversionContext, ConversionNotice } from "./ConversionNotice";
 import { CopyRow, itemText } from "./CopyRow";
@@ -19,7 +19,7 @@ interface Props {
   onConverted(type: Exclude<EntityType, "note">, id: string, note: Note): void;
   onInboxResolved(id: string): void;
   /** Set while sorting a few notes in a row. */
-  sorting?: { position: number; total: number; skip(): void };
+  sorting?: { position: number; total: number; skip(): void; suggested: Topic[] };
   close(): void;
 }
 
@@ -63,10 +63,12 @@ export function NoteEditorModal({
       );
       sorted = note.status === "inbox" && saved?.status === "reference";
     }, () => {
-      if (sorted) onInboxResolved(note.id);
+      // Only Sort mode moves on to the next note. Otherwise the Undo notice
+      // says where the note went.
+      if (!sorting) close();
+      else if (sorted) onInboxResolved(note.id);
       // Without a topic, the note still needs sorting.
-      else if (sorting) sorting.skip();
-      else close();
+      else sorting.skip();
     });
   }
 
@@ -139,6 +141,7 @@ export function NoteEditorModal({
             <TopicPicker
               topics={app.topics}
               recent={app.recentTopics}
+              suggested={sorting?.suggested}
               value={topics}
               disabled={action.pending}
               onChange={setTopics}

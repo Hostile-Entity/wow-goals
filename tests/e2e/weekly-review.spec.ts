@@ -1,6 +1,6 @@
 import { expect, Page, test } from "@playwright/test";
 import { at, find, note, open, task, topic } from "./currentData";
-import { moreAction, records, tab, turnInto, writeRecords } from "./helpers";
+import { moreAction, records, sortOneAtATime, tab, turnInto, writeRecords } from "./helpers";
 
 test.use({ timezoneId: "UTC" });
 test.beforeEach(async ({ request }) => {
@@ -68,7 +68,15 @@ test("sorting takes the 5 oldest notes, keeps its place through every action, an
     await expect(title).toHaveValue(id);
     await expect(editor.getByText(`Note ${position} of 5`)).toBeVisible();
   };
+  // The related notes step opens even when nothing is related, and says so.
   await sort.click();
+  const groups = page.getByRole("dialog", { name: "Related notes" });
+  await expect(groups.getByText("No notes look related this time.", { exact: false })).toBeVisible();
+  const unrelated = groups.getByRole("region", { name: "Not related" });
+  await expect(unrelated.getByRole("heading")).toHaveText("Not related · 8 notes");
+  await expect(unrelated.getByRole("listitem")).toHaveText(["n1", "n2", "n3", "n4", "n5"]);
+  await expect(unrelated.getByText("and 3 more")).toBeVisible();
+  await groups.getByRole("button", { name: "Next: one at a time (5)" }).click();
   await at("n1", 1);
   await title.fill("Unsaved");
   page.once("dialog", (dialog) => dialog.dismiss());
@@ -96,7 +104,7 @@ test("sorting takes the 5 oldest notes, keeps its place through every action, an
   expect(await find(page, "notes", "n5")).toMatchObject({ description: "More detail", status: "inbox" });
 
   await page.reload();
-  await sort.click();
+  await sortOneAtATime(page, sort);
   for (const id of ["n6", "n7", "n8", "n1", "n5"]) {
     await expect(title).toHaveValue(id);
     await skip.click();
@@ -107,6 +115,72 @@ test("sorting takes the 5 oldest notes, keeps its place through every action, an
   await page.locator("#item-note-n6").getByRole("button", { name: "Edit", exact: true }).click();
   await expect(title).toHaveValue("n6");
   await expect(skip).toHaveCount(0);
+});
+
+test("sorting starts with related notes, which can be sorted together, undone or skipped", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const time = (day: number, minute: number) => `2026-10-0${day}T21:${String(minute).padStart(2, "0")}:00.000Z`;
+  const filed = (id: string, topicId: string) => note(id, { status: "reference", topicIds: [topicId] });
+  await open(page, {
+    topics: [topic("garden", "Garden"), topic("work", "Work")],
+    notes: [
+      { ...filed("g1", "garden"), title: "Plant tomatoes in April" },
+      { ...filed("g2", "garden"), title: "Greenhouse needs new glass" },
+      { ...filed("w1", "work"), title: "Ask Dana about the budget review" },
+      { ...note("flights", { createdAt: time(1, 2) }), title: "Trip to Lisbon: book flights" },
+      { ...note("hotel", { createdAt: time(1, 5) }), title: "Lisbon hotel options" },
+      { ...note("tomatoes", { createdAt: time(2, 0) }), title: "Tomato varieties to try" },
+      { ...note("budget", { createdAt: time(3, 0) }), title: "Budget review slides" },
+      { ...note("door", { createdAt: time(4, 0) }), title: "Fix greenhouse door" },
+      { ...note("shade", { createdAt: time(5, 0) }), title: "Greenhouse tomatoes need shade" },
+    ],
+  });
+  await page.getByRole("button", { name: "Sort notes" }).click();
+  const groups = page.getByRole("dialog", { name: "Related notes" });
+  const lisbon = groups.getByRole("region", { name: "Group 1" });
+  const garden = groups.getByRole("region", { name: "Group 2" });
+  await expect(lisbon.getByRole("listitem")).toHaveText(["Trip to Lisbon: book flights", "Lisbon hotel options"]);
+  await expect(garden.getByRole("listitem"))
+    .toHaveText(["Tomato varieties to try", "Fix greenhouse door", "Greenhouse tomatoes need shade"]);
+  const unrelated = groups.getByRole("region", { name: "Not related" });
+  await expect(unrelated.getByRole("listitem")).toHaveText(["Budget review slides"]);
+  expect(await groups.locator(".modal-body").evaluate((body) => body.scrollWidth <= body.clientWidth)).toBe(true);
+
+  // One tap sorts a whole group, and Undo brings it back.
+  await garden.getByRole("button", { name: "Garden suggested" }).click();
+  await expect(groups.getByRole("status")).toHaveText("Added 3 notes to Garden.");
+  await expect(groups.getByRole("region", { name: /^Group/ })).toHaveCount(1);
+  expect(await find(page, "notes", "door")).toMatchObject({ status: "reference", topicIds: ["garden"] });
+  await groups.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(groups.getByRole("region", { name: /^Group/ })).toHaveCount(2);
+  expect(await find(page, "notes", "door")).toMatchObject({ status: "inbox", topicIds: [] });
+
+  // A group that fits no topic can start one. A skipped group is sorted one note at a time.
+  await lisbon.getByRole("button", { name: "New topic “Lisbon”" }).click();
+  await expect(groups.getByRole("status")).toHaveText("Added 2 notes to Lisbon.");
+  expect((await records(page, "topics")).map((row) => row.name).sort()).toEqual(["Garden", "Lisbon", "Work"]);
+  await groups.getByRole("button", { name: "Skip", exact: true }).click();
+  await expect(groups.getByText("All groups are done.")).toBeVisible();
+  // Skipped notes join the ones sorted one at a time.
+  await expect(unrelated.getByRole("listitem")).toHaveText([
+    "Tomato varieties to try", "Budget review slides", "Fix greenhouse door", "Greenhouse tomatoes need shade",
+  ]);
+  await groups.getByRole("button", { name: "Next: one at a time (4)" }).click();
+  await expect(groups).toHaveCount(0);
+
+  const editor = page.getByRole("dialog", { name: "Edit note" });
+  const title = editor.getByRole("textbox", { name: "Title" });
+  await expect(title).toHaveValue("Tomato varieties to try");
+  await editor.getByRole("button", { name: "Skip", exact: true }).click();
+  // The topic that fits is first and marked, but not chosen for you.
+  await expect(title).toHaveValue("Budget review slides");
+  const suggested = editor.locator(".topic-choice").first();
+  await expect(suggested).toHaveAccessibleName("Work suggested");
+  await expect(suggested).toHaveAttribute("aria-pressed", "false");
+  await suggested.click();
+  await editor.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(title).toHaveValue("Fix greenhouse door");
+  expect(await find(page, "notes", "budget")).toMatchObject({ status: "reference", topicIds: ["work"] });
 });
 
 test("late tasks can be moved, archived and undone without changing deadlines", async ({ page }) => {
@@ -231,6 +305,9 @@ for (const theme of ["light", "wow"]) {
     for (const button of await reminder(page).getByRole("button").all())
       expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await page.getByRole("button", { name: "Sort notes" }).click();
+    await expect(page.getByRole("dialog", { name: "Related notes" })).toBeVisible();
+    expect(await fits()).toBe(true);
+    await page.getByRole("button", { name: "Next: one at a time (1)" }).click();
     await expect(page.getByText("Note 1 of 1")).toBeVisible();
     expect(await fits()).toBe(true);
     await page.keyboard.press("Escape");

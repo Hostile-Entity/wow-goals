@@ -15,6 +15,8 @@ import { SettingsModal } from "./components/SettingsModal";
 import { TopBar } from "./components/TopBar";
 import { NoteComposer } from "./components/NoteComposer";
 import { UndoNotice } from "./components/UndoNotice";
+import { SortGroups } from "./components/SortGroups";
+import { SortGroup } from "./state/noteSuggestions";
 import { ProjectDetailModal } from "./components/ProjectDetailModal";
 import { GoalDetailModal } from "./components/GoalDetailModal";
 import { EntityType, Note, Task } from "./types";
@@ -49,6 +51,7 @@ type ConversionResult = { type: Exclude<EntityType, "note">; id: string; noteId:
 function App() {
   const [editor, setEditor] = useState<EditorTarget>(null);
   const [lastConversion, setLastConversion] = useState<ConversionResult | null>(null);
+  const [sortGroups, setSortGroups] = useState<SortGroup[] | null>(null);
   const [scrollTargetId, setScrollTargetId] = useState<string | null>(null);
   const [isLogView, setIsLogView] = useState(
     () => typeof window !== "undefined" && window.location.hash === "#/logs",
@@ -69,9 +72,14 @@ function App() {
     if (editor?.returnToNote) editNote(editor.returnToNote, editor.sorting);
     else setEditor(null);
   }
+  /** Related notes first, then one note at a time. */
   function startSorting() {
-    const sorting = app.notesToSort();
     setLastConversion(null);
+    if (app.activeNoteCount) setSortGroups(app.sortGroups());
+  }
+  function sortOneAtATime() {
+    setSortGroups(null);
+    const sorting = app.notesToSort();
     if (sorting.length) editNote(sorting[0], sorting);
   }
   function advanceInbox(id: string) {
@@ -590,6 +598,14 @@ function App() {
           open={openEntity}
         />
       )}
+      {sortGroups && (
+        <SortGroups
+          app={app}
+          groups={sortGroups}
+          next={sortOneAtATime}
+          close={() => setSortGroups(null)}
+        />
+      )}
       {editor && selectedNote && (
         <NoteEditorModal
           key={selectedNote.id}
@@ -603,6 +619,7 @@ function App() {
             position: editor.sorting.indexOf(selectedNote.id) + 1,
             total: editor.sorting.length,
             skip: () => skipNote(selectedNote.id),
+            suggested: app.suggestTopics(selectedNote.id),
           } : undefined}
           close={closeEditor}
         />
